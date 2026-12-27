@@ -157,6 +157,31 @@ class Phone:
         with open(os.path.join(OUT, f'{self.shots:02d}-native.xml'), 'w') as f:
             f.write(self.call('GET', '/source'))
 
+    def find(self, predicate):
+        """The first thing on the native screen that fits: its label and the middle of it. None if there is none."""
+        self.use('NATIVE_APP')
+        for e in self.call('POST', '/elements', {'using': '-ios predicate string', 'value': predicate}):
+            i = next(iter(e.values()))
+            q = self.call('GET', f'/element/{i}/rect')
+            return self.call('GET', f'/element/{i}/attribute/label'), q['x'] + q['width'] / 2, q['y'] + q['height'] / 2
+
+    def tips(self, wait=12):
+        """A new Safari explains its menu in a bubble ("View Bookmarks, ...") that lies over the button bar and swallows taps. Closes it."""
+        tip, end = "label CONTAINS 'View Bookmarks'", time.time() + wait
+        while not (at := self.find(tip)):
+            if time.time() > end:
+                return self.say('no Safari tip came up')
+            time.sleep(1)
+        x = self.find("type == 'XCUIElementTypeButton' AND visible == 1 AND (label ==[c] 'close' OR label CONTAINS[c] 'dismiss')")
+        for label, *spot in filter(None, (x, ('its corner', 364, 619))):
+            self.touch(*spot)
+            time.sleep(1.5)
+            if not self.find(tip):
+                return self.say('Safari tip closed with', label)
+        self.screens()
+        self.shot('tip')
+        self.say('   !! the Safari tip stays', at)
+
     def size(self):
         """Everything about sizes that differs between Safari and Chrome."""
         return self.js("""const v=visualViewport,b=r&&r.getElementById('bar').getBoundingClientRect(),f=document.activeElement,q=f&&f!==document.body&&f.getBoundingClientRect();

@@ -1,4 +1,5 @@
-"""The chat tapped quickly in real Safari: two taps at once, and steps back right after one another. python3 fast.py UDID WDA"""
+"""The chat tapped quickly in real Safari: two taps at once, and steps back right after one another.
+python3 fast.py UDID WDA [extra ms between taps, e.g. 0 300 700]"""
 import sys, time, traceback
 from phone import Phone
 
@@ -31,9 +32,11 @@ def twice(find):
 
 
 def quick(*spots):
-    """Taps the places one after the other, as fast as the driver can"""
+    """Taps the places one after the other, as fast as the driver can plus `gap`"""
     t = []
     for x, y in spots:
+        if t:
+            time.sleep(gap / 1000)
         t.append(time.time()); p.touch(x, y, 30)
     p.say('      between the taps', [round((b - a) * 1000) for a, b in zip(t, t[1:])], 'ms')
 
@@ -42,11 +45,11 @@ def show(i):
     p.js(f"r.querySelector('#thread [data-m={i}]').scrollIntoView({{block:'center'}});return 1"); time.sleep(.5)
 
 
-try:
-    p.calibrate()
+def start():
     p.open('/'); p.wait("r&&r.querySelectorAll('#feed .post').length"); p.js('window.__here=1;return 1')
-    p.call('POST', '/appium/settings', {'settings': {'waitForIdleTimeout': 0, 'animationCoolOffTimeout': 0}})
-    p.record('fast')
+
+
+def round_trip():
     twice("r.querySelector('#bar [data-do=chat]')"); time.sleep(2); ok('Messages tapped twice', 'inbox', I)
     twice(ROW); time.sleep(3); ok('chat tapped twice', 'thread', C)
     twice(BACK); time.sleep(2); ok('back tapped twice: the list, not further', 'inbox', I)
@@ -61,6 +64,19 @@ try:
     if q['path'] == C:
         quick(b); time.sleep(2); ok('   and out of the chat', 'inbox', I)
     p.tap("r.querySelector('#bar [data-do=home]')", 2); ok('Home still works', 'home', '/')
+
+
+gap = 0
+try:
+    p.calibrate(); start(); p.tips()
+    p.call('POST', '/appium/settings', {'settings': {'waitForIdleTimeout': 0, 'animationCoolOffTimeout': 0}})
+    p.record('fast')
+    for gap in [int(x) for x in sys.argv[3:]] or [0, 300, 700]:
+        p.say('==', gap, 'ms extra between taps')
+        try:
+            round_trip()
+        except Exception as e:      # the next speed still gets its turn
+            bad += 1; p.say('   !! broke off:', str(e)[:500]); p.shot(f'fast-broken-{gap}'); start()
     p.cut(); p.shot('fast-end')
 except Exception as e:
     bad += 1; p.say('   !! broke off:', str(e)[:500]); traceback.print_exc(); p.shot('fast-broken')

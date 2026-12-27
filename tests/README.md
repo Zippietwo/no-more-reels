@@ -63,7 +63,7 @@ The scripts above use Chrome. The folder `ios` does the same with **Safari on Ap
 | `ios/film.py` | Videos in full screen, swiping back, keyboard in a chat |
 | `ios/talk.py` | The same as `talkvid.py` in Safari, with the keyboard open too. With `old` behind it, first the script that is in main, to compare |
 | `ios/calm.py` | The same as `calm.py` in Safari: does its bar stay small when the comments are pulled down and the next swipe follows at once. With `old` behind it, first the script of 0.7.16, to compare |
-| `ios/fast.py` | Quick and double taps in a chat in Safari, and several steps back right after one another |
+| `ios/fast.py` | Quick and double taps in a chat in Safari, and several steps back right after one another, at three speeds |
 | `ios/banner.py` | Safari's "Open in the … app" popup: opening, flinging to the top, every button, going back, reloading |
 | `ios/standin/` | A tiny app that claims instagram.com on the test machine, like the real one does. Without it Safari shows no popup |
 | `ios/bar.py`, `ios/small.py` | What makes Safari's address bar small; does it stay small everywhere, with quick swipes, at the top, with the keyboard in chats and comments. Names behind the script pick parts of it, e.g. `small.py quick top` |
