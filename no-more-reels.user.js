@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No More Reels
 // @description  A new interface on top of Instagram's website. The old page runs hidden underneath as the engine.
-// @version      0.7.23
+// @version      0.7.24
 // @match        https://www.instagram.com/*
 // @run-at       document-start
 // @inject-into  auto
@@ -490,13 +490,14 @@
       changed();
     }
 
+    const LISTS = /^\/([\w.]+)\/(followers|following)\/(mutualOnly\/?)?$/;   // Instagram's address for the mutual ones has no slash at its end
     const seenText = new WeakSet();
     const parse = JSON.parse;
     JSON.parse = function (text) {
       const o = parse.apply(this, arguments);
       try {
         if (typeof text === 'string' && text.length > 40) {
-          if (o && Array.isArray(o.users) && !o.data && /^\/[\w.]+\/(followers|following)\/$/.test(location.pathname)) { onList(o.users, o.has_more || o.next_max_id); changed(); }
+          if (o && Array.isArray(o.users) && !o.data && LISTS.test(location.pathname)) { onList(o.users, o.has_more || o.next_max_id); changed(); }
           else if (MARK.test(text)) absorb(o);
         }
       } catch (e) { /* never disturb the page */ }
@@ -1596,8 +1597,8 @@
       if (p === '/direct/inbox/') return { view: 'inbox' };
       const t = p.match(/^\/direct\/t\/(\d+)/);
       if (t) return { view: 'thread', key: t[1] };
-      const l = p.match(/^\/([\w.]+)\/(followers|following)\/$/);
-      if (l) return { view: 'people', name: l[1], kind: l[2], path: p };
+      const l = p.match(LISTS);
+      if (l) return { view: 'people', name: l[1], kind: l[3] ? 'mutual' : l[2], path: p };
       const c = p.match(/\/(?:p|reels?)\/(?!audio\/)([\w-]+)\/(comments\/)?/);
       if (c) return { view: c[2] ? 'comments' : 'post', code: c[1] };
       const n = profileName();
@@ -1709,7 +1710,7 @@
       .bar.off { opacity: 0; pointer-events: none; }
       .head { padding: 10px 16px 14px; } .head .row { display: flex; align-items: center; gap: 22px; } .head .ava { width: 86px; height: 86px; }
       .stat { flex: 1; display: flex; justify-content: space-between; text-align: center; font-size: 13.500px; color: var(--dim); } .stat b { display: block; font-size: 18px; color: var(--text); }
-      .bio { padding-top: 12px; overflow-wrap: anywhere; } .bio > b:first-child { display: block; } .bio a { color: var(--accent); text-decoration: none; }
+      .bio { padding-top: 12px; overflow-wrap: anywhere; } .bio > b:first-child { display: block; } .bio .known b { padding: 9px 0; } .bio a { color: var(--accent); text-decoration: none; }
       .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; } .grid button { position: relative; aspect-ratio: 4/5; background: var(--card); overflow: hidden; }
       .grid img { width: 100%; height: 100%; object-fit: cover; } .grid svg { position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; color: #fff; filter: drop-shadow(0 0 3px rgba(0,0,0,.6)); }
       .shade { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.5); animation: fade .2s; }
@@ -2122,10 +2123,11 @@
     const bare = l => l.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
     // "Followed by": from the data, otherwise in the words of the old page, which builds that line a little later than the rest
     const knownLine = (name, k) => {
+      const all = t => `<b data-list="followers/mutualOnly">${t}</b>`;
       const one = n => `<b data-user="${esc(n)}">${esc(n)}</b>`, top = k.names.slice(0, 2), rest = k.count - top.length;
-      if (top.length) return `Followed by ${top.map(one).join(rest > 0 ? ', ' : ' and ')}${rest > 0 ? ` and ${count(rest)} more` : ''}`;
+      if (top.length) return `Followed by ${top.map(one).join(rest > 0 ? ', ' : ' and ')}${rest > 0 ? ` and ${all(count(rest) + ' more')}` : ''}`;
       const said = heard.name === name ? heard.text : '';
-      return said ? esc(said) : k.count ? `Followed by ${count(k.count)} ${k.count === 1 ? 'person' : 'people'} you follow` : '';
+      return said ? all(esc(said)) : k.count ? `Followed by ${all(`${count(k.count)} ${k.count === 1 ? 'person' : 'people'} you follow`)}` : '';
     };
     const heard = { name: '', text: '' };
     function listenFor(name) {
@@ -2259,8 +2261,8 @@
       const box = db.lists.get(r.path), mine = r.name === myName();
       if (el.people.dataset.path !== r.path) {
         el.people.dataset.path = r.path; el.people.dataset.key = ''; wanted = '';
-        el.people.innerHTML = `<div class="top sub"><button data-do="back" aria-label="Back">${ico.back}</button><h1>${r.kind === 'followers' ? 'Followers' : 'Following'}</h1></div>
-          <div class="top low"><label class="find">${ico.search}<input data-in="people" type="search" placeholder="Search" autocapitalize="off" autocorrect="off" spellcheck="false"></label></div><div class="all"></div>`;
+        el.people.innerHTML = `<div class="top sub"><button data-do="back" aria-label="Back">${ico.back}</button><h1>${{ followers: 'Followers', following: 'Following', mutual: 'Mutual followers' }[r.kind]}</h1></div>
+          <div class="top low"${r.kind === 'mutual' ? ' hidden' : ''}><label class="find">${ico.search}<input data-in="people" type="search" placeholder="Search" autocapitalize="off" autocorrect="off" spellcheck="false"></label></div><div class="all"></div>`;
       }
       const list = box ? box.list.filter(u => !wanted || (u.name + ' ' + u.full).toLowerCase().includes(wanted)) : [];
       const act = u => { const q = db.rel.get(u.pk); if (u.name === myName()) return ''; const word = mine && r.kind === 'followers' ? 'Remove' : q ? (q.on ? 'Following' : q.asked ? 'Requested' : q.me ? 'Follow back' : 'Follow') : ''; return word ? `<button class="pill mini ${/^Follow( back)?$/.test(word) ? 'main' : ''}" data-rel="${esc(u.name)}">${word}</button>` : ''; };
@@ -2952,7 +2954,7 @@
       if (d.open) { delete keepY['post' + d.open]; const g = db.grids.get(gridKey(tabNow())); engine.open(h => h.includes(`/${d.open}/`), `/p/${d.open}/`, g ? g.codes.indexOf(d.open) / g.codes.length : 0); return; }
       if (d.thread) { if (engine.entering) return; work(1); await engine.thread(db.threads.get(d.thread)); work(-1); return; }
       if (d.note) { openNote(db.notes[d.note]); return; }
-      if (d.list) { const p = `/${profileName()}/${d.list}/`; engine.open(h => h === p, p); return; }
+      if (d.list) { const p = `/${profileName()}/${d.list}`; engine.open(h => h.replace(/\/$/, '') === p, /mutual/.test(p) ? p : p + '/'); return; }
       if (d.high) { openTale('highlight:' + d.high); engine.open(h => h.includes('/stories/highlights/' + d.high), `/stories/highlights/${d.high}/`); return; }
       if (d.tag) { const p = `/explore/tags/${d.tag}/`; engine.open(h => h.startsWith(p), p); return; }
       const inChat = d.at && chatNow() && chatNow().list.find(x => x.id === d.at);
@@ -3587,7 +3589,7 @@
   addEventListener('load', () => setTimeout(() => { early.disconnect(); if (document.head) early.observe(document.head, { childList: true }); }, 1000));
 
   // Instagram only runs scripts that carry its page's own key, so the interface is added with that key
-  const VERSION = '0.7.23';
+  const VERSION = '0.7.24';
   let tries = 0;
   function putInside() {
     if (document.documentElement && document.documentElement.dataset.nx) return true;
