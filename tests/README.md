@@ -39,7 +39,7 @@ Needs Python with `playwright` and `Pillow`, and Chrome at `/usr/bin/google-chro
 | `last.py` | Opening the app anew goes back to the last tab, also with slow buttons; links to posts and reloads stay where they are; from there every other tab works |
 | `weblink.py` | Does every address keep the ending `#weblink`, which stops Safari's app popup |
 | `follow.py` | Following and unfollowing with a slow server: at once, cancelled, refused, and the same on profile, lists and notifications |
-| `mutual.py [other script]` | "Followed by ..." on profiles: every form the data may have, sent again without it, late, or only on the old page. With a second script file: the same for that one, to compare |
+| `mutual.py [other script]` | "Followed by ..." on profiles: every form the data may have, sent again without it, late, or only on the old page; "3 more" opens the list. With a second script file: the same for that one, to compare |
 | `notes.py` | Notifications: a list in several parts, headings, Follow back only where it belongs and on the right person, a part that never comes |
 | `late.py [other script] [part of a name]` | Every button of a post when the old page builds posts or buttons late, or already counts the post as liked. With a second script file: the same for that one, to compare |
 | `names.py` | Posts by several accounts: each name opens its own profile, "2 others" shows the list |
