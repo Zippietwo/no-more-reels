@@ -68,6 +68,16 @@ def row_tapped_twice_then_back(z,g):
     if r:return r
     z.back();W(z.pg,1200+z.slow);return clean(z,I)
 @test
+def chat_tapped_twice_on_a_busy_phone(z,g):
+    # the page is busy for 0.9 s once the chat is painted: the second tap comes early, but is only handled long after
+    if g>300:return []
+    Q(z.pg,"new MutationObserver((l,o)=>{if(!r.querySelector('#thread .m'))return;o.disconnect();const t=performance.now();while(performance.now()-t<900);}).observe(r.getElementById('thread'),{childList:true,subtree:true})")
+    q=z.at(f"r.querySelector('#inbox [data-thread=\"{A}\"]')");c=z.pg.context.new_cdp_session(z.pg);t=time.time()
+    for at in (t,t+.03+g/1000):                                # with the time of the finger: Chrome takes the second one only once the page answers again
+        for kind,when,pts in (('touchStart',at,[{'x':q[0],'y':q[1]}]),('touchEnd',at+.03,[])):c.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':pts,'timestamp':when})
+    W(z.pg,2500+z.slow);r=clean(z,TA,clicks=[])
+    return r+(['zoomed'] if z.pg.evaluate('visualViewport.scale')!=1 else [])
+@test
 def two_chats_tapped(z,g):
     p=z.at(f"r.querySelector('#inbox [data-thread=\"{B2}\"]')");z.row(A);W(z.pg,g);
     if g<200:z.pg.touchscreen.tap(*p)

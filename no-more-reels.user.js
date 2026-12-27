@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No More Reels
 // @description  A new interface on top of Instagram's website. The old page runs hidden underneath as the engine.
-// @version      0.7.27
+// @version      0.7.28
 // @match        https://www.instagram.com/*
 // @run-at       document-start
 // @inject-into  auto
@@ -1801,6 +1801,7 @@
       html[data-nx-mode="new"] [id^="mount_"] { position: fixed !important; left: 0; width: 100vw !important; opacity: 0 !important; z-index: -1 !important; }
       html[data-nx-mode="new"] body > div:not(#nx, [id^="mount_"]) { position: fixed !important; top: 0; left: 0; width: 100%; }   /* in the flow they would make the page longer than the screen, and it could be scrolled into nothing */
       html body > [data-nx-dead] { display: none !important; }
+      html[data-nx-mode="new"], html[data-nx-mode="new"] body, #nx { touch-action: manipulation; }   /* no zooming with two quick taps, whatever lies on top at that moment */
       html[data-nx-mode="new"] body > [data-nx-top]:not([id^="mount_"]) { z-index: 60 !important; position: fixed !important; inset: 0 !important; overflow-y: auto !important; }   /* some windows lie in the flow of the page and would end up below the new interface */
       html[data-nx-mode="new"] [id^="mount_"][data-nx-top] { opacity: 1 !important; z-index: 60 !important; position: fixed !important; }
       html[data-nx-mode="new"][data-nx-tale] [id^="mount_"] { opacity: 1 !important; z-index: 41 !important; }
@@ -2578,14 +2579,19 @@
       const stop = () => clearTimeout(timer), root = el.thread.getRootNode();
       // The second of two quick taps often arrives when the first has already changed the screen, and would open whatever lies there now. So a tap
       // at the same spot right after a change doesn't count, and neither does one on a chat or on a reel from a chat that has only just appeared.
-      let tapped = { x: 0, y: 0, at: 0 }, early = false;
-      root.addEventListener('pointerdown', e => { swallow = false; early = Date.now() - shift.fresh < 250 && !!e.composedPath().find(q => q.classList && (q.classList.contains('chat') || q.classList.contains('post'))) && !e.composedPath().some(q => q.dataset && q.dataset.do === 'back'); }, true);
+      // Counted from when the finger came down: on a busy phone the second tap is only handled much later.
+      let tapped = { x: 0, y: 0, at: 0, down: 0 }, early = false, down = 0;
+      const since = e => { const late = performance.now() - e.timeStamp; return Date.now() - (late > 0 && late < 1e4 ? late : 0); };
+      const spot = (p, ms) => shift.at >= tapped.at && down - tapped.down < ms && Math.hypot(p.clientX - tapped.x, p.clientY - tapped.y) < 30;
+      root.addEventListener('pointerdown', e => { swallow = false; down = since(e); early = down - shift.fresh < 250 && !!e.composedPath().find(q => q.classList && (q.classList.contains('chat') || q.classList.contains('post'))) && !e.composedPath().some(q => q.dataset && q.dataset.do === 'back'); }, true);
       root.addEventListener('click', e => {
         if (!e.isTrusted || !e.detail) return;               // made by a script or by a keyboard
-        const now = Date.now(), again = shift.at >= tapped.at && now - tapped.at < 400 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 30;
-        if (!early && !again) { tapped = { x: e.clientX, y: e.clientY, at: now }; return; }
+        const again = spot(e, 400);
+        if (!early && !again) { tapped = { x: e.clientX, y: e.clientY, at: Date.now(), down }; return; }
         early = false; e.stopImmediatePropagation(); e.preventDefault();
       }, true);
+      // Safari zooms in on such a second tap, because it doesn't know yet that the new screen allows no zooming
+      root.addEventListener('touchend', e => { if (!e.touches.length && e.cancelable && spot(e.changedTouches[0], 400)) e.preventDefault(); }, { capture: true, passive: false });
       root.addEventListener('click', e => { if ((swallow || leaving()) && e.isTrusted) { if (!swallow) late(e.target); swallow = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);   // letting go after holding is not a tap
       const at = e => { const n = e.target.closest('.bb, .heart, .quote'); return n && n.closest('.m[data-m]'); };
       el.thread.addEventListener('pointerdown', e => {
@@ -3598,7 +3604,7 @@
   addEventListener('load', () => setTimeout(() => { early.disconnect(); if (document.head) early.observe(document.head, { childList: true }); }, 1000));
 
   // Instagram only runs scripts that carry its page's own key, so the interface is added with that key
-  const VERSION = '0.7.27';
+  const VERSION = '0.7.28';
   let tries = 0;
   function putInside() {
     if (document.documentElement && document.documentElement.dataset.nx) return true;

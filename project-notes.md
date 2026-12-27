@@ -1,6 +1,6 @@
 # No More Reels: project notes
 
-State: version 0.7.27, 27 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
+State: version 0.7.28, 27 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
 
 ## What it is
 
@@ -89,6 +89,7 @@ Icons and design are our own, not copied from Instagram.
 | 0.7.25 | Highlights show their title and the profile's picture right after the tap, no longer `highlight:` and a number while they load |
 | 0.7.26 | The speaker's last choice is kept: once sound is on, it is on again the next time the app is opened, from the first tap on, until it is switched off. In posts, full screen and stories |
 | 0.7.27 | The video in a post goes on after closing the list of likes instead of staying paused |
+| 0.7.28 | Tapping a chat twice no longer makes Safari zoom in, and no longer opens a reel or photo in the chat while the phone is busy |
 
 ## Learned the hard way
 

@@ -6,7 +6,7 @@ from phone import Phone
 p = Phone(sys.argv[1], sys.argv[2])
 bad = 0
 I, C = '/direct/inbox/', '/direct/t/70001/'
-LOOK = "return {path:location.pathname,view:window.__nxTest?__nxTest.route().view:'',same:!!window.__here,over:r.getElementById('over').innerHTML.length>0,mode:document.documentElement.dataset.nxMode,play:document.querySelectorAll('.play7').length,steps:history.length,errors:window.__errors}"
+LOOK = "return {path:location.pathname,view:window.__nxTest?__nxTest.route().view:'',same:!!window.__here,over:r.getElementById('over').innerHTML.length>0,mode:document.documentElement.dataset.nxMode,play:document.querySelectorAll('.play7').length,steps:history.length,zoom:Math.round(visualViewport.scale*100)/100,errors:window.__errors}"
 M = lambda i, s: f"r.querySelector('#thread [data-m={i}] {s}')"
 ROW, BACK, CLOSE = "r.querySelector('#inbox [data-thread=\"70001\"]')", "r.querySelector('#thread [data-do=back]')", "r.querySelector('.look .x')"
 
@@ -14,7 +14,7 @@ ROW, BACK, CLOSE = "r.querySelector('#inbox [data-thread=\"70001\"]')", "r.query
 def ok(name, view, path):
     global bad
     q = p.js(LOOK)
-    good = q['view'] == view and q['path'] == path and q['same'] and not q['over'] and q['mode'] == 'new' and q['play'] == (view == 'post')
+    good = q['view'] == view and q['path'] == path and q['same'] and not q['over'] and q['mode'] == 'new' and q['play'] == (view == 'post') and q['zoom'] == 1
     bad += not good
     p.say('   ' + ('OK' if good else '!! WRONG'), name, '' if good else q)
 
@@ -46,7 +46,9 @@ def show(i):
 
 
 def start():
-    p.open('/'); p.wait("r&&r.querySelectorAll('#feed .post').length"); p.js('window.__here=1;return 1')
+    p.open('/'); p.wait("r&&r.querySelectorAll('#feed .post').length")
+    # __late: how long after the finger the page hears of it
+    p.js("window.__here=1;window.__late=[];addEventListener('pointerdown',e=>__late.push(Math.round(performance.now()-e.timeStamp)),true);r.addEventListener('pointerdown',e=>__late.push(Math.round(performance.now()-e.timeStamp)),true);return 1")
 
 
 def round_trip():
@@ -63,6 +65,7 @@ def round_trip():
     ok('reel tapped, back before or after it opened', *(('inbox', I) if q['path'] == I else ('thread', C)))
     if q['path'] == C:
         quick(b); time.sleep(2); ok('   and out of the chat', 'inbox', I)
+    p.say('      handled this long after the finger', p.js('return __late'), 'ms')
     p.tap("r.querySelector('#bar [data-do=home]')", 2); ok('Home still works', 'home', '/')
 
 
