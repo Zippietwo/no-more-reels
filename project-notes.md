@@ -1,6 +1,6 @@
 # No More Reels: project notes
 
-State: version 0.7.24, 27 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
+State: version 0.7.25, 27 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
 
 ## What it is
 
@@ -86,6 +86,7 @@ Icons and design are our own, not copied from Instagram.
 | 0.7.22 | New name: No More Reels (before: Insta New UI). The file is now `no-more-reels.user.js`, the old one has to be deleted. Settings stay, they are kept under `nx-…` for instagram.com, not under the name |
 | 0.7.23 | Messages: a like on one of your messages shows in the list with its time and the unread mark, like in Instagram's app. Chats marked as unread and chats read on another device are right too |
 | 0.7.24 | "5 more" in the line "Followed by ..." opens the list of mutual followers |
+| 0.7.25 | Highlights show their title and the profile's picture right after the tap, no longer `highlight:` and a number while they load |
 
 ## Learned the hard way
 
@@ -175,6 +176,7 @@ Icons and design are our own, not copied from Instagram.
 - Nothing can be run on a real iPhone during development. New versions are checked on a copy of Instagram in Chrome, what only Safari can show in the iPhone simulator (`tests/ios`), and important buttons on the real website. Screen recordings from the phone found most of the remaining bugs.
 - Notifications in several parts and "Follow back" were only tested on the copy.
 - Titles of highlights (seen in a recording and on the real page, 27 December 2026): a highlight's own data takes about a second after the tap, and until then its key (`highlight:` and a number) was shown as its name. Now `highOf` takes the title and the picture from the profile. Number and title of the profile's row and of the highlight's own data were the same on the real page; the whole app was only run on the made-up Instagram.
+- After closing the list of likes, the video in the post stays paused in the test (`talkvid.py w`, already so in 0.7.23). Not looked into yet.
 - A story reply has never been sent for real.
 - The sticker button in a real chat is untested.
 - Following or removing someone from a list was only tested on the copy.
