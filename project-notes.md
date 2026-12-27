@@ -1,6 +1,6 @@
 # No More Reels: project notes
 
-State: version 0.7.25, 27 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
+State: version 0.7.26, 27 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
 
 ## What it is
 
@@ -87,6 +87,7 @@ Icons and design are our own, not copied from Instagram.
 | 0.7.23 | Messages: a like on one of your messages shows in the list with its time and the unread mark, like in Instagram's app. Chats marked as unread and chats read on another device are right too |
 | 0.7.24 | "5 more" in the line "Followed by ..." opens the list of mutual followers |
 | 0.7.25 | Highlights show their title and the profile's picture right after the tap, no longer `highlight:` and a number while they load |
+| 0.7.26 | The speaker's last choice is kept: once sound is on, it is on again the next time the app is opened, from the first tap on, until it is switched off. In posts, full screen and stories |
 
 ## Learned the hard way
 
@@ -164,6 +165,8 @@ Icons and design are our own, not copied from Instagram.
 
 ## Open points
 
+- Kept sound (0.7.26): checked in Safari in the simulator for the feed, full screen and the very first tap (0.7.23 plus this change). Story videos with sound were only checked in Chrome: in the simulator the story's video had not started when it was measured, and GitHub had no free Mac for the second run (`ios/sound.py`). If Safari refuses the sound there, the story goes on silently.
+- `talkvid.py w`: a video stays paused after the list of likes is closed. It did in 0.7.23 already.
 - Quick taps in chats (0.7.20) were tested with `tests/fast.py` on the made-up Instagram in Chrome, and as a copy of the steps on the real page (27 December 2026), not with the whole app there. Seen there: a second click on a row 60 ms later adds no second step to the history; going back out of a reel, also 0.1 s after tapping it, takes its player away by itself; a heart is through as soon as the emoji row has closed (about 10 ms), leaving the chat right then doesn't lose it; a reel's player first shows only its closing button (0.3 s), the reel comes at 0.8 s. `tests/ios/fast.py` does the same in Safari but has never run. Safari may treat several steps back in a row differently from Chrome; `goBack` is built so that there is only ever one at a time.
 - Random tapping (`fast.py wild`) still sometimes ends with "The emoji row didn't open" on a slow page, when a chat is left and opened again while hearts are waiting. The heart is then taken back on screen, so nothing wrong is shown.
 - "Followed by ..." (0.7.19): the cause was seen on the real page (27 December 2026). A profile's data has `mutual_followers_count`, `profile_context_facepile_users` with only a picture and a number, and `profile_context_links_with_user_ids` with the names. Until 0.7.18 the app looked for the names in the first list, where there are none. The reading and wording of 0.7.19 were run there as a copy of their steps and gave the same line as Instagram's own, not with the whole app; a profile with several mutual followers was not seen. The page's own line links to `/name/followers/mutualOnly`. On private profiles its links for followers and following have the address `#`.
