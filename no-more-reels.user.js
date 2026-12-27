@@ -1859,7 +1859,7 @@
         <div class="who"><button class="${ring(m.user.name)}" ${ring(m.user.name) ? 'data-story' : 'data-user'}="${esc(m.user.name)}">${ava(m.user)}</button><div data-user="${esc(m.user.name)}">${name(m.user)}${more}<small>${esc(m.place ? m.place + ' · ' : '') + ago(m.at)}</small></div><button class="dots" data-do="postmenu" aria-label="More">${ico.dots}</button></div>
         <div class="pic" style="aspect-ratio:${ratio.toFixed(4)}"><div class="slides">${m.slides.map((x, i) => `<div class="slide" ${x.video ? `data-video="${esc(x.video)}"` : ''}>${
           `<img src="${esc(x.src)}" ${x.set ? `srcset="${esc(x.set)}" sizes="100vw"` : ''} alt="${esc(x.alt)}" decoding="async" loading="lazy">` + (x.video ? `<div class="go">${ico.play}</div>` : '') + (x.tags || []).map(t => `<button class="tg" data-user="${esc(t.name)}" style="left:${(t.x * 100).toFixed(1)}%;top:${(t.y * 100).toFixed(1)}%">${esc(t.name)}</button>`).join('')}</div>`).join('')}</div>
-          ${m.slides.some(x => (x.tags || []).length) ? `<button class="who2" data-do="tags" aria-label="Tagged people">${ico.tag}</button>` : ''}${many ? `<span class="num">1/${m.slides.length}</span>` : ''}${m.slides.some(x => x.video) ? `<button class="vol" data-do="vol" aria-label="Sound">${ico.mute}</button>` : ''}<div class="pop">${ico.hearted}</div></div>
+          ${m.slides.some(x => (x.tags || []).length) ? `<button class="who2" data-do="tags" aria-label="Tagged people">${ico.tag}</button>` : ''}${many ? `<span class="num">1/${m.slides.length}</span>` : ''}${m.slides.some(x => x.video) ? `<button class="vol" data-do="vol" aria-label="Sound">${speaker()}</button>` : ''}<div class="pop">${ico.hearted}</div></div>
         ${many ? `<div class="dotrow">${m.slides.slice(0, 12).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
         <div class="acts"><button data-do="like" aria-label="Like"></button><button class="cnt" data-do="likers" aria-label="Likes"></button><button data-do="talk" aria-label="Comments">${ico.talk}<span>${m.comments ? count(m.comments) : ''}</span></button><button data-do="repost" aria-label="Repost"></button><button data-do="share" aria-label="Send">${ico.share}</button><button class="r" data-do="save" aria-label="Save"></button></div>
         ${m.text ? `<div class="text cut" data-do="grow"><b data-user="${esc(m.user.name)}">${esc(m.user.name)}</b> ${rich(m.text)}</div>` : ''}
@@ -1918,7 +1918,10 @@
     // ---- videos ----
     // A few players are shared by all posts. The most visible video plays, the next ones are already loading.
     // In Low Power Mode Safari blocks every player until it was used during a tap, so the first tap unlocks all of them.
+    // The speaker's last choice is kept. Safari allows sound only after a touch, so until then everything is silent and says so.
     let muted = true;
+    try { muted = localStorage.getItem('nx-sound') !== 'on'; } catch (e) { /* no storage */ }
+    const silent = () => muted || !reel.free, speaker = () => silent() ? ico.mute : ico.sound;
     const newPlayer = () => {
       const v = document.createElement('video');
       v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
@@ -1926,7 +1929,7 @@
       return v;
     };
     const reel = {
-      pool: [], near: new Set(), now: null, timer: 0, free: false, seer: null, full: null,
+      pool: [], near: new Set(), now: null, timer: 0, free: false, freed: 0, seer: null, full: null,
 
       init() {
         for (let i = 0; i < 4; i++) {
@@ -1946,9 +1949,11 @@
       },
       unlock(type) {
         if (this.free || !(navigator.userActivation ? navigator.userActivation.isActive : type === 'click')) return;
-        this.free = true;
-        for (const v of [...this.pool, tale.video]) if (v.paused) v.load();
+        const v = tale.node && tale.node.querySelector('video'), ran = v && !v.paused;
+        this.free = true; this.freed = Date.now();
+        for (const q of [...this.pool, tale.video]) if (q.paused) q.load();
         this.update();
+        if (!muted) { sound(true); if (v) taleSound(v, ran); }
       },
       soon: () => { if (!reel.timer) reel.timer = setTimeout(() => { reel.timer = 0; reel.update(); }, 80); },
 
@@ -1987,7 +1992,7 @@
       play(x) {
         const v = x.querySelector('video');
         if (!v) return;
-        v.muted = muted;
+        v.muted = silent();
         if (v.paused) { const p = v.play(); if (p) p.catch(() => { if (!muted && !v.muted) { v.muted = true; v.play().catch(() => {}); } }); }
       },
       // A tap shows the video in full screen. The player itself moves there, so it goes on where it was
@@ -2019,9 +2024,21 @@
       const x = reel.now, now = x && x.querySelector('video'), ran = !!now && !now.paused;
       muted = !on;
       reel.pool.forEach(v => { v.muted = muted || v.parentElement !== reel.now; });
-      root.querySelectorAll('.vol:not(.own)').forEach(b => { b.innerHTML = muted ? ico.mute : ico.sound; });
+      root.querySelectorAll('.vol:not(.own)').forEach(b => { b.innerHTML = speaker(); });
       const on2 = () => { if (now.paused && now.parentElement === x && reel.now === x) reel.play(x); };
       if (ran) { on2(); setTimeout(on2, 120); }              // Safari stops a video that gets its sound back
+    }
+
+    // The speaker was tapped. If that was the very first touch, it has just brought the kept sound back: then it stays on
+    function flipSound() {
+      sound(muted || Date.now() - reel.freed < 700);
+      try { localStorage.setItem('nx-sound', muted ? 'off' : 'on'); } catch (e) { /* no storage */ }
+    }
+    function taleSound(v, ran) {
+      const b = tale.node.querySelector('[data-do="talevol"]');
+      v.muted = silent();
+      if (b) b.innerHTML = speaker();
+      if (ran && v.paused) v.play().catch(() => {});
     }
 
     // ---- full screen ----
@@ -2055,7 +2072,7 @@
     // A tap pauses and goes on, twice is a heart. The line at the bottom shows where the video is and can be dragged
     function controls(cell, v, heart) {
       const mine = !reel.pool.includes(v);
-      cell.insertAdjacentHTML('beforeend', `<div class="go">${ico.play}</div><div class="pop">${ico.hearted}</div><div class="line"><i></i></div><button class="${mine ? 'own ' : ''}vol" aria-label="Sound">${v.muted && (mine || muted) ? ico.mute : ico.sound}</button>`);
+      cell.insertAdjacentHTML('beforeend', `<div class="go">${ico.play}</div><div class="pop">${ico.hearted}</div><div class="line"><i></i></div><button class="${mine ? 'own ' : ''}vol" aria-label="Sound">${(mine ? v.muted : silent()) ? ico.mute : ico.sound}</button>`);
       const line = cell.querySelector('.line'), vol = cell.querySelector('.vol'), pop = cell.querySelector('.pop');
       const here = () => v.parentElement === cell, run = () => { if (!here()) return; cell.classList.toggle('playing', !v.paused); if (!v.paused && v.readyState > 1) cell.classList.add('ready'); };
       const time = () => { if (here()) line.firstElementChild.style.width = 100 * v.currentTime / (v.duration || 1) + '%'; };
@@ -2068,7 +2085,7 @@
         flip();
         if (heart && Date.now() - last < 300) { last = 0; pop.classList.remove('go2'); void pop.offsetWidth; pop.classList.add('go2'); heart(); } else last = Date.now();
       });
-      vol.addEventListener('click', () => { if (mine) { v.muted = !v.muted; vol.innerHTML = v.muted ? ico.mute : ico.sound; } else sound(muted); });
+      vol.addEventListener('click', () => { if (mine) { v.muted = !v.muted; vol.innerHTML = v.muted ? ico.mute : ico.sound; } else flipSound(); });
       const seek = e => { const b = line.getBoundingClientRect(); if (v.duration) { v.currentTime = Math.min(.999, Math.max(0, (e.clientX - b.left) / b.width)) * v.duration; time(); } };
       line.addEventListener('pointerdown', e => { try { line.setPointerCapture(e.pointerId); } catch (x) { /* gone already */ } line.classList.add('on'); seek(e); });
       line.addEventListener('pointermove', e => { if (line.classList.contains('on')) seek(e); });
@@ -2648,7 +2665,7 @@
       const r = db.reels.get(tale.key), media = tale.node.querySelector('.media');
       const who = r ? r.user : db.tray.find(t => t.name === tale.key) || { name: tale.key, pic: '' };
       const s = r && r.items[tale.i];
-      tale.node.querySelector('.by').innerHTML = `<button class="who" data-do="taleuser">${ava(who)}<b>${esc((r && r.title) || who.name)}</b></button><small>${s ? ago(s.at) : ''}</small><span class="sp"></span>${s && s.video ? `<button data-do="talevol" aria-label="Sound">${muted ? ico.mute : ico.sound}</button>` : ''}<button data-do="talemenu" aria-label="More">${ico.dots}</button><button data-do="taleclose" aria-label="Close">${ico.x}</button>`;
+      tale.node.querySelector('.by').innerHTML = `<button class="who" data-do="taleuser">${ava(who)}<b>${esc((r && r.title) || who.name)}</b></button><small>${s ? ago(s.at) : ''}</small><span class="sp"></span>${s && s.video ? `<button data-do="talevol" aria-label="Sound">${speaker()}</button>` : ''}<button data-do="talemenu" aria-label="More">${ico.dots}</button><button data-do="taleclose" aria-label="Close">${ico.x}</button>`;
       {                                                      // where links, names and posts are in the picture
         const W = innerWidth, H = tale.node.clientHeight || innerHeight, k = s ? Math.min(W / s.w, H / s.h) : 0, w = s ? s.w * k : 0, h = s ? s.h * k : 0;
         tale.node.querySelector('.spots').innerHTML = s ? (s.spots || []).map(q => { const box = `style="left:${((W - w) / 2 + (q.x - q.w / 2) * w).toFixed(1)}px;top:${((H - h) / 2 + (q.y - q.h / 2) * h).toFixed(1)}px;width:${(q.w * w).toFixed(1)}px;height:${(q.h * h).toFixed(1)}px" aria-label="${esc(q.say)}"`; return q.link ? `<a href="${esc(q.link)}" target="_blank" rel="noopener" ${box}></a>` : `<button data-do="spot" data-kind="${q.user ? 'user' : q.open ? 'open' : 'tag'}" data-val="${esc(q.user || q.open || q.tag)}" ${box}></button>`; }).join('') : '';
@@ -2668,7 +2685,7 @@
       tale.video.onended = tale.video.ontimeupdate = tale.video.onerror = null;
       if (v) { v.poster = s.src; v.src = s.video; media.replaceChildren(v); }
       else { tale.video.pause(); media.innerHTML = `<img src="${esc(s.src)}" ${s.set ? `srcset="${esc(s.set)}" sizes="100vw"` : ''} alt="${esc(s.alt)}">`; }
-      if (v) { v.muted = muted; const p = v.play(); if (p) p.catch(() => {}); v.onended = () => step(1); v.ontimeupdate = () => bar(v.currentTime / (v.duration || 1)); v.onerror = () => step(1); }
+      if (v) { v.muted = silent(); const p = v.play(); if (p) p.catch(() => {}); v.onended = () => step(1); v.ontimeupdate = () => bar(v.currentTime / (v.duration || 1)); v.onerror = () => step(1); }
       else { tale.left = 5000; run(); }
       for (const n of [r.items[tale.i + 1], r.items[tale.i + 2]]) if (n && n.src) { const im = new Image(); if (n.set) { im.sizes = '100vw'; im.srcset = n.set; } else im.src = n.src; }
     }
@@ -3016,8 +3033,8 @@
         case 'save': act.save(code); break;
         case 'talk': opening = Date.now() + 8000; paintComments(code); work(1); if (!engine.clip) await drawn(); await openTalk(code); work(-1); break;
         case 'share': sendTo(code); break;
-        case 'vol': sound(muted); break;
-        case 'talevol': muted = !muted; { const v = tale.node && tale.node.querySelector('video'); if (v) v.muted = muted; t.innerHTML = muted ? ico.mute : ico.sound; } break;
+        case 'vol': flipSound(); break;
+        case 'talevol': { const v = tale.node && tale.node.querySelector('video'), ran = v && !v.paused; flipSound(); if (v) taleSound(v, ran); break; }
         case 'taleclose': closeTale(); break;
         case 'taleuser': taleUser(); break;
         case 'grow': t.classList.remove('cut'); break;
