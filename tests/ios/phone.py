@@ -22,7 +22,14 @@ class Phone:
             'appium:safariInitialUrl': SITE + '/__blank', 'appium:newCommandTimeout': 300,
             'appium:wdaLaunchTimeout': 240000, 'appium:webviewConnectTimeout': 60000,
         }
-        s = self.call('POST', '/session', {'capabilities': {'alwaysMatch': caps}}, at='', timeout=420)
+        for left in 1, 0:  # on a slow Mac Safari can miss the first try
+            try:
+                s = self.call('POST', '/session', {'capabilities': {'alwaysMatch': caps}}, at='', timeout=420)
+                break
+            except RuntimeError as e:
+                if not left or 'connected web applications' not in str(e):
+                    raise
+                self.say('Safari did not answer, trying once more')
         self.id, self.where = s['sessionId'], None
         self.web = next(c for c in self.contexts() if c != 'NATIVE_APP')
 
