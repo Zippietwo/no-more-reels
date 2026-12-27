@@ -3069,6 +3069,7 @@
       sheet = ''; clearTimeout(tale.timer); tale.video.pause(); tale.node = null;
       if (el.over.querySelector('.look')) { shift.at = Date.now(); reel.back(); dark(false); if (!stepped) steps.drop(); }
       el.over.innerHTML = '';
+      reel.soon();                                           // the video underneath goes on, nothing else may happen to wake it
     }
     // Until the screen has been drawn once: the comments start to slide in before Instagram is busy building its own
     const drawn = () => new Promise(ok => { requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 80); });

@@ -110,6 +110,7 @@ Icons and design are our own, not copied from Instagram.
 - A stopped video in a post is only visible with the class `held` or `still`, otherwise its cover shows. Until 0.7.12 opening the comments stopped it and showed the cover, which looked like a restart; its position was never lost, neither in Chrome nor in Safari in the simulator (27 December 2026). On the real page, comments of a feed post only change the address to `/p/…/comments/` and back: no reload, no new feed data.
 - Whatever lies on top without being able to scroll passes a swipe on to the page underneath, which then moves up to its end (91 points), and at its end Safari makes the bar large. Until 0.7.16 the comments' dark layer stayed for up to 0.4 seconds after they had left the screen, unseen (seen in a recording, 27 December 2026). Now a layer that leaves takes no touches (`shutDown`), and what can't scroll stops the swipe (`stuck`). A tap in that moment is kept and done as soon as they are gone (`late`).
 - Something that changes with every step of a finger belongs on the element itself, not as a CSS variable on `html`: from there it is passed on to every element of the old page. Likewise nothing should be measured at every step.
+- What closes a window has to wake the video itself (`reel.soon` in `closeSheet`). Closing the comments changes the address and with it everything is looked at again; the list of likes changes no address, so the video in the post stayed paused until the next scroll.
 - After a CSS `rotate` a `transform: translate` moves in a circle. Turn only the inner picture.
 
 **Instagram's page**
@@ -177,7 +178,6 @@ Icons and design are our own, not copied from Instagram.
 - Nothing can be run on a real iPhone during development. New versions are checked on a copy of Instagram in Chrome, what only Safari can show in the iPhone simulator (`tests/ios`), and important buttons on the real website. Screen recordings from the phone found most of the remaining bugs.
 - Notifications in several parts and "Follow back" were only tested on the copy.
 - Titles of highlights (seen in a recording and on the real page, 27 December 2026): a highlight's own data takes about a second after the tap, and until then its key (`highlight:` and a number) was shown as its name. Now `highOf` takes the title and the picture from the profile. Number and title of the profile's row and of the highlight's own data were the same on the real page; the whole app was only run on the made-up Instagram.
-- After closing the list of likes, the video in the post stays paused in the test (`talkvid.py w`, already so in 0.7.23). Not looked into yet.
 - A story reply has never been sent for real.
 - The sticker button in a real chat is untested.
 - Following or removing someone from a list was only tested on the copy.
