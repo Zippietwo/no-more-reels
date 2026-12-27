@@ -1,6 +1,6 @@
 # No More Reels: project notes
 
-State: version 0.7.22, 27 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
+State: version 0.7.23, 27 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
 
 ## What it is
 
@@ -84,6 +84,7 @@ Icons and design are our own, not copied from Instagram.
 | 0.7.20 | Chats can be tapped quickly: a second tap no longer opens what appears under the finger, going out and into the next chat no longer reloads the page, a reel can be left before it has opened, ⋯ no longer shows the old page, menus no longer vanish by themselves |
 | 0.7.21 | A reel from a chat that loads slowly no longer reloads the page; it is waited for up to 15 seconds, and going back still works meanwhile |
 | 0.7.22 | New name: No More Reels (before: Insta New UI). The file is now `no-more-reels.user.js`, the old one has to be deleted. Settings stay, they are kept under `nx-…` for instagram.com, not under the name |
+| 0.7.23 | Messages: a like on one of your messages shows in the list with its time and the unread mark, like in Instagram's app. Chats marked as unread and chats read on another device are right too |
 
 ## Learned the hard way
 
@@ -142,6 +143,9 @@ Icons and design are our own, not copied from Instagram.
 - The recent searches only load once its search field has been tapped. That field comes about 0.24 s after the address changes. Before that the only `input`s on the page are three hidden ones for choosing photos (seen on the real page, 27 December 2026). Until 0.7.9 the app took the first `input` after 0.1 s, so it tapped one of those and the list never loaded. `engine.type` now looks only for text and search fields and repeats the tap until the address is `/explore/search/`.
 - It asks for each search word only once. Searched again, no request goes out and no data comes in; then the results are read from the hidden page (`engine.hits`).
 
+- **Unread chats** (read in the real page's code and data, 27 December 2026). Its rule: `marked_as_unread`, or `last_activity_timestamp_ms` later than my own entry in `slide_read_receipts`. The last message doesn't matter. A like on my message moves that time but is no message: it comes as a log (`SlideMessageAdminText` with `is_reaction_action_log`, wording in `igd_snippet`), in `reactions` of the liked message (`reaction_timestamp_ms`, `log_message_id`), and live as `SlideUQPPCreateReaction` with `reacted_to_message_sender_fbid`. Likes on other people's messages, also on their own, change nothing in my list. Until 0.7.22 the app dropped the log and looked only at the last message, so the button bar showed a 1 and the list nothing.
+- Reading a chat comes back live as `SlideUQPPMarkRead` (`read_timestamp_ms`), not as a read receipt, plus the answer `xig_direct_item_seen_mutation_with_slide_messaging_response`, which doesn't name the chat.
+
 **Our own code**
 - The list of chats sends the newest messages of every chat too, but for anything except text only the kind (`content: {__typename}`), nothing of what is in it. The whole content only comes with the chat itself (seen on the real page, 27 December 2026).
 - The same message arrives several times, and a later copy can be emptier than the first. Until 0.7.17 the last copy always won, so whole messages became "No longer available" (seen on the phone, 27 December 2026). Now an empty copy never replaces known content (`hollow`), and "No longer available" only shows when Instagram explicitly sends `xma: null`.
@@ -160,6 +164,7 @@ Icons and design are our own, not copied from Instagram.
 - Quick taps in chats (0.7.20) were tested with `tests/fast.py` on the made-up Instagram in Chrome, and as a copy of the steps on the real page (27 December 2026), not with the whole app there. Seen there: a second click on a row 60 ms later adds no second step to the history; going back out of a reel, also 0.1 s after tapping it, takes its player away by itself; a heart is through as soon as the emoji row has closed (about 10 ms), leaving the chat right then doesn't lose it; a reel's player first shows only its closing button (0.3 s), the reel comes at 0.8 s. `tests/ios/fast.py` does the same in Safari but has never run. Safari may treat several steps back in a row differently from Chrome; `goBack` is built so that there is only ever one at a time.
 - Random tapping (`fast.py wild`) still sometimes ends with "The emoji row didn't open" on a slow page, when a chat is left and opened again while hearts are waiting. The heart is then taken back on screen, so nothing wrong is shown.
 - "Followed by ..." (0.7.19): the cause was seen on the real page (27 December 2026). A profile's data has `mutual_followers_count`, `profile_context_facepile_users` with only a picture and a number, and `profile_context_links_with_user_ids` with the names. Until 0.7.18 the app looked for the names in the first list, where there are none. The reading and wording of 0.7.19 were run there as a copy of their steps and gave the same line as Instagram's own, not with the whole app; a profile with several mutual followers was not seen. The page's own line links to `/name/followers/mutualOnly`. On private profiles its links for followers and following have the address `#`.
+- Likes in the list of chats (0.7.23): on the real page a like came in live and again after loading, and the chat was then opened (27 December 2026). The data had the form the app expects, and a copy of its steps gave the same line order and unread mark as Instagram's own list. The whole app was only run on the made-up Instagram. A like in a group was not seen there live. If the reason for the news is not in the data, the chat is marked as unread but keeps its last message as preview.
 - 0.7.18 itself was only run on the copy, not on the real page or an iPhone.
 - Closing the comments (0.7.17) was checked in Chrome and in Safari in the simulator on the made-up Instagram, not on the real page: no browser was connected. That the comments follow the finger more smoothly on the real page is expected, not measured.
 - Finding comments by number (0.7.15) was checked on the real page as a copy of its steps (15 comments, replies opened, one long comment liked and unliked), not with the whole app. Comments of a reel from a chat were only tested on the copy, by their text.

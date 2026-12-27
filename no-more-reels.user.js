@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No More Reels
 // @description  A new interface on top of Instagram's website. The old page runs hidden underneath as the engine.
-// @version      0.7.22
+// @version      0.7.23
 // @match        https://www.instagram.com/*
 // @run-at       document-start
 // @inject-into  auto
@@ -36,7 +36,7 @@
     const TRAY = 'xdt_api__v1__feed__reels_tray';
     const REELS = 'xdt_api__v1__feed__reels_media__connection';
     const GRID = 'xdt_api__v1__feed__user_timeline_graphql_connection';
-    const MARK = /feed__timeline__connection|feed__reels_tray|feed__reels_media|user_timeline_graphql|comments_connection|"follower_count"|shortcode__web_info|topsearch_connection|recent_searches|clear_search_history|hide_search_entities|xdt_activity_inbox|slide_messages|SlideMessage|slide_delta|SlideUQPP|clips__|xma_media|likers_connection|friendship_statuses|saved_media|repost_grid_items|usertags__user_id|inbox_tray_items|create_media_note|delete_repost|share_sheet_rank|child_comments_connection|"highlights"|mutual_followers_count|profile_context_|edge_mutual_followed_by/;
+    const MARK = /feed__timeline__connection|feed__reels_tray|feed__reels_media|user_timeline_graphql|comments_connection|"follower_count"|shortcode__web_info|topsearch_connection|recent_searches|clear_search_history|hide_search_entities|xdt_activity_inbox|slide_messages|SlideMessage|direct_item_seen|slide_delta|SlideUQPP|clips__|xma_media|likers_connection|friendship_statuses|saved_media|repost_grid_items|usertags__user_id|inbox_tray_items|create_media_note|delete_repost|share_sheet_rank|child_comments_connection|"highlights"|mutual_followers_count|profile_context_|edge_mutual_followed_by/;
 
     // ==================================================================
     // 0. ADDRESS: no "Open in the Instagram app" popup
@@ -352,13 +352,34 @@
     const brief = m => m.kind === 'share' ? m.share.name + (m.share.head && m.share.code ? ' by ' + m.share.head : m.share.title ? ': ' + m.share.title : '') : m.text || m.what;
     // Instagram sends the same message several times, sometimes without what is in it. Such a copy says nothing new about the content.
     const hollow = m => m.kind === 'gone' || m.kind === 'other' || (m.kind === 'share' && !m.share.pic && !m.share.path && !m.share.link && !m.share.title);
+    // Likes and other reactions to my messages. They are no messages of their own, but in the list of chats they count as the latest news,
+    // like in Instagram's own list. They come as a log, with the message they belong to, or live.
+    function onLike(t, k) {
+      if (!k.at || !k.from || k.from === t.me) return;
+      const old = t.likes.find(l => (k.log && l.log === k.log) || (l.from === k.from && l.at === k.at));
+      if (old) { for (const q in k) if (k[q]) old[q] = k[q]; } else t.likes.push(k);
+    }
+    const heart = e => /^\u2764\uFE0F?$/.test(e);
+    function likeText(t, k) {
+      if (!k.e) return k.text || 'New reaction';
+      const u = t.users.length > 1 && t.users.find(x => x.id === k.from), say = heart(k.e) ? 'liked your message' : `reacted ${k.e} to your message`;
+      return t.users.length > 1 ? (u ? u.name : 'Someone') + ' ' + say : say[0].toUpperCase() + say.slice(1);
+    }
+    // The latest news of a chat, for the list: a message or a reaction
+    function latest(t) {
+      const l = t.list[t.list.length - 1], k = t.likes.reduce((a, b) => !a || b.at > a.at ? b : a, null);
+      return k && k.at > l.at ? { at: k.at, mine: false, text: likeText(t, k) } : { at: l.at, mine: l.mine, text: (l.mine && l.kind !== 'note' ? 'You: ' : '') + (l.kind === 'gone' ? 'Message' : brief(l)) };
+    }
+    const threadOf = id => [...db.threads.values()].find(x => x.fbid === String(id) || x.key === String(id));
     const inThread = id => [...db.threads.values()].map(t => ({ t, m: t.list.find(x => x.id === id) })).find(x => x.m);
     function react2(m, t) { m.love = m.said.map(q => q.e); m.own = (m.said.find(q => q.who === t.me) || {}).e || ''; }
     function onMessage(m, into) {
       const t = into || [...db.threads.values()].find(x => x.fbid && (x.fbid === String(m.thread_fbid) || x.key === String(m.thread_fbid)));
       if (!t) return;
       const id = String(m.message_id || m.id), old = t.list.find(x => x.id === id), body = reading(m), q = m.replied_to_message;
+      if ((m.content || {}).is_reaction_action_log) onLike(t, { log: id, msg: '', at: Number(m.timestamp_ms), from: String(m.sender_fbid), e: '', text: m.igd_snippet || body.text });
       if (body.kind === 'hidden') return;
+      if (t.me && String(m.sender_fbid) === t.me) for (const l of m.reactions || []) if (l && l.reaction) onLike(t, { log: String(l.log_message_id || ''), msg: id, at: Number(l.reaction_timestamp_ms) || 0, from: String(l.sender_fbid || ''), e: l.reaction, text: '' });
       const x = { id, at: Number(m.timestamp_ms), from: String(m.sender_fbid), mine: !!t.me && String(m.sender_fbid) === t.me, ...(old && hollow(body) && !hollow(old) ? {} : body), draft: false, quote: old ? old.quote : null };
       if (q && (q.content || q.text_body)) { const b = reading(q); x.quote = old && old.quote && hollow(b) ? old.quote : { text: b.text || b.what, pic: b.share ? b.share.pic : b.files[0] ? b.files[0].pre || b.files[0].src : '', mine: String(q.sender_fbid) === t.me, from: String(q.sender_fbid) }; }
       const said = ([m.reactions, m.msg_reactions].find(l => Array.isArray(l) && l.length) || []).map(l => l && { who: String(l.sender_fbid || ''), e: l.reaction || l.emoji || '' }).filter(l => l && l.e);
@@ -372,20 +393,31 @@
     }
     // News that arrive while a chat is open
     function onDelta(d) {
-      const k = d.__typename || '', hit = d.message_id && inThread(String(d.message_id));
+      const k = d.__typename || '', hit = d.message_id && inThread(String(d.message_id)), q = d.reaction, t = d.thread_fbid ? threadOf(d.thread_fbid) : hit && hit.t;
+      if (t && q && /CreateReaction/.test(k) && t.me && String(d.reacted_to_message_sender_fbid || (hit && hit.m.from)) === t.me) {
+        const at = Number(q.reaction_timestamp_ms) || 0;
+        onLike(t, { log: String(q.log_message_id || ''), msg: String(d.message_id), at, from: String(q.sender_fbid), e: q.reaction, text: '' });
+        if (String(q.sender_fbid) !== t.me && at > t.at) t.at = at;
+      } else if (t && q && /DeleteReaction/.test(k)) {
+        const gone = t.likes.filter(l => (q.log_message_id && l.log === String(q.log_message_id)) || (l.msg === String(d.message_id) && l.from === String(q.sender_fbid)));
+        t.likes = t.likes.filter(l => !gone.includes(l));
+        if (t.list.length && gone.some(l => l.at === t.at)) t.at = latest(t).at;      // it was the latest news: nothing new any more
+      }
+      if (t && /MarkThreadUnread/.test(k)) t.marked = !!d.marked_as_unread;
+      if (t && /MarkRead$/.test(k)) { t.seen = Math.max(t.seen, Number(d.read_timestamp_ms) || 0); t.marked = false; }   // read here or on another device
       if (d.message && d.message.sender_fbid) onMessage(d.message);
       else if (hit && /CreateReaction/.test(k) && d.reaction) { const who = String(d.reaction.sender_fbid); if (who === hit.t.me && hit.m.wait > 1) return; hit.m.said = hit.m.said.filter(q => q.who !== who).concat({ who, e: d.reaction.reaction }); react2(hit.m, hit.t); }
       else if (hit && /DeleteReaction/.test(k)) { const who = String((d.reaction || {}).sender_fbid); if (who === hit.t.me && hit.m.wait > 1) return; hit.m.said = hit.m.said.filter(q => q.who !== who); react2(hit.m, hit.t); }
       else if (hit && /DeleteMessage/.test(k)) hit.t.list.splice(hit.t.list.indexOf(hit.m), 1);
       else if (hit && /EditMessage/.test(k) && d.text_body) hit.m.text = d.text_body;
-      else if (/ReadReceipt/.test(k) && d.read_receipt) { const t = [...db.threads.values()].find(x => x.fbid === String(d.thread_fbid) || x.key === String(d.thread_fbid)); if (t) receipt(t, d.read_receipt); }
+      else if (/ReadReceipt/.test(k) && d.read_receipt && t) { receipt(t, d.read_receipt); if (String(d.read_receipt.participant_fbid) === t.me) t.marked = false; }
     }
     function receipt(t, q) { const who = String(q.participant_fbid), at = Number(q.watermark_timestamp_ms) || 0; if (who === t.me) t.seen = Math.max(t.seen, at); else t.saw[who] = Math.max(t.saw[who] || 0, at); }
     function onThread(x) {
       const key = String(x.thread_key || x.thread_fbid || x.id);
       db.chats++;
       let t = db.threads.get(key);
-      if (!t) db.threads.set(key, t = { key, list: [], at: 0, seen: 0, saw: {}, users: [], folder: '' });
+      if (!t) db.threads.set(key, t = { key, list: [], likes: [], at: 0, seen: 0, marked: false, saw: {}, users: [], folder: '' });
       t.fbid = String(x.thread_fbid || t.fbid || '');
       if (x.viewer && x.viewer.interop_messaging_user_fbid) t.me = String(x.viewer.interop_messaging_user_fbid);
       if ((x.users || []).length) t.users = x.users.map(u => ({ ...person(u), id: String(u.interop_messaging_user_fbid || '') }));
@@ -393,12 +425,16 @@
       if (x.system_folder || x.folder) t.folder = x.system_folder || x.folder;
       t.at = Math.max(t.at, Number(x.last_activity_timestamp_ms) || 0);
       for (const q of x.slide_read_receipts || []) receipt(t, q);
+      if (typeof x.marked_as_unread === 'boolean') t.marked = x.marked_as_unread;
       if (x.slide_messages.edges.length) t.list = t.list.filter(m => !m.draft || m.at > Date.now() - 15000);   // the real data knows better than what was read off the page
       for (const e of x.slide_messages.edges) if (e && e.node && e.node.sender_fbid) onMessage(e.node, t);
       const p = x.slide_messages.page_info;
       if (p && (x.thread_title === undefined || /^\/direct\/t\//.test(location.pathname) || t.more === undefined)) t.more = p.has_next_page !== false && !!(p.end_cursor || p.has_next_page);
     }
-    const unread = t => { const l = t.list[t.list.length - 1]; return !!l && !l.mine && l.at > t.seen; };
+    // Instagram's own rule: marked as unread, or something happened after I last read it. The last message alone isn't enough, a like has none.
+    const unread = t => { if (!t.list.length) return false; const l = latest(t); return t.marked || (t.at > t.seen && !(l.mine && l.at >= t.at)); };
+    // The old page has reported the open chat as read
+    function onRead(v) { const t = /^\/direct\/t\//.test(location.pathname) && threadOf(location.pathname.split('/')[3]), at = Number(v.watermark_timestamp_ms) || 0; if (t && at && at >= t.at && String(v.participant_eimu_id) === t.me) { t.seen = Math.max(t.seen, at); t.marked = false; } }
 
     function absorb(o) {
       const stack = [o];
@@ -420,6 +456,7 @@
           else if (k === 'friendship_statuses') { for (const id of Object.keys(v)) db.rel.set(id, relOf(v[id] || {})); }
           else if (k === 'xdt_create_media_note_v2' || k === 'xig_delete_repost') db.reposted = { on: k !== 'xig_delete_repost', at: Date.now() };
           else if (/^get_paginated.*share_sheet_rank/.test(k)) db.found = peopleIn(v);
+          else if (k === 'xig_direct_item_seen_mutation_with_slide_messaging_response') onRead(v);
           else if (k === 'inbox_tray_items' && Array.isArray(v)) db.bubbles = v.map(n => ({ user: person(whoIn(n, -3) || {}), text: findText(n) })).filter(n => n.text && n.user.name);
           else if (k === 'xdt_injected_story_units' && v.ad_media_items) delete v.ad_media_items;
           else if (k === 'xdt_api__v1__fbsearch__topsearch_connection') onSearch(v);
@@ -2266,8 +2303,8 @@
       }
       const all = inbox().filter(t => !sought || (t.title + ' ' + t.users.map(u => u.name + ' ' + u.full).join(' ')).toLowerCase().includes(sought));
       const row = t => {
-        const l = t.list[t.list.length - 1], n = unread(t), u = t.users;
-        return `<button class="row" data-thread="${t.key}">${u.length > 1 ? `<span class="duo">${ava(u[0])}${ava(u[1])}</span>` : ava(u[0] || { pic: '' })}<span class="t"><b>${esc(t.title)}</b><small class="${n ? 'new' : ''}">${esc((l.mine && l.kind !== 'note' ? 'You: ' : '') + (l.kind === 'gone' ? 'Message' : brief(l)).replace(/\n/g, ' '))} · ${when(l.at)}</small></span>${n ? '<u></u>' : ''}</button>`;
+        const l = latest(t), n = unread(t), u = t.users;
+        return `<button class="row" data-thread="${t.key}">${u.length > 1 ? `<span class="duo">${ava(u[0])}${ava(u[1])}</span>` : ava(u[0] || { pic: '' })}<span class="t"><b>${esc(t.title)}</b><small class="${n ? 'new' : ''}">${esc(l.text.replace(/\n/g, ' '))} · ${when(l.at)}</small></span>${n ? '<u></u>' : ''}</button>`;
       };
       const html = (!sought && db.bubbles.length ? `<div class="tray notes">${db.bubbles.map(n => `<button data-user="${esc(n.user.name)}"><i>${esc(n.text)}</i>${ava(n.user)}<span>${esc(n.user.name)}</span></button>`).join('')}</div>` : '')
         + (all.length ? all.map(row).join('') : sought ? '' : db.gotInbox ? '<div class="note"><b>No messages yet</b></div>' : '<div class="spin"></div>')
@@ -3533,7 +3570,7 @@
   addEventListener('load', () => setTimeout(() => { early.disconnect(); if (document.head) early.observe(document.head, { childList: true }); }, 1000));
 
   // Instagram only runs scripts that carry its page's own key, so the interface is added with that key
-  const VERSION = '0.7.22';
+  const VERSION = '0.7.23';
   let tries = 0;
   function putInside() {
     if (document.documentElement && document.documentElement.dataset.nx) return true;
