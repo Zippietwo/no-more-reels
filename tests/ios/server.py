@@ -93,7 +93,11 @@ class Handler(BaseHTTPRequestHandler):
             body = body.replace(b'<head>', b'<head>' + add.encode(), 1)
         self.reply(status, headers, body)
 
-    do_HEAD = do_POST = do_GET
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get('content-length') or 0))  # left unread, it would be taken for the next request on this connection
+        self.do_GET()
+
+    do_HEAD = do_GET
 
     def log_message(self, *a):
         pass
