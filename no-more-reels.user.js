@@ -2601,7 +2601,7 @@
         cover.style.top = tapped.y - 30 + 'px'; cover.hidden = false;
         clearTimeout(shift.t); shift.t = setTimeout(() => { cover.hidden = true; }, 450);
       };
-      cover.addEventListener('click', e => { cover.hidden = true; const n = root.elementFromPoint(e.clientX, e.clientY); if (n) n.click(); });   // a tap beside the first one: meant for what is there
+      cover.addEventListener('click', e => { cover.hidden = true; const n = root.elementFromPoint(e.clientX, e.clientY); if (n) n.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true, clientX: e.clientX, clientY: e.clientY })); });   // a tap beside the first one: meant for what is there
       root.addEventListener('click', e => { if ((swallow || leaving()) && e.isTrusted) { if (!swallow) late(e.target); swallow = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);   // letting go after holding is not a tap
       const at = e => { const n = e.target.closest('.bb, .heart, .quote'); return n && n.closest('.m[data-m]'); };
       el.thread.addEventListener('pointerdown', e => {
