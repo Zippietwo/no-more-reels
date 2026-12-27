@@ -2695,7 +2695,7 @@
       tale.video.onended = tale.video.ontimeupdate = tale.video.onerror = null;
       if (v) { v.poster = s.src; v.src = s.video; media.replaceChildren(v); }
       else { tale.video.pause(); media.innerHTML = `<img src="${esc(s.src)}" ${s.set ? `srcset="${esc(s.set)}" sizes="100vw"` : ''} alt="${esc(s.alt)}">`; }
-      if (v) { v.muted = silent(); const p = v.play(); if (p) p.catch(() => {}); v.onended = () => step(1); v.ontimeupdate = () => bar(v.currentTime / (v.duration || 1)); v.onerror = () => step(1); }
+      if (v) { v.muted = silent(); const p = v.play(); if (p) p.catch(e => { if (e.name === 'NotAllowedError' && !v.muted && v.isConnected) { v.muted = true; v.play().catch(() => {}); } }); v.onended = () => step(1); v.ontimeupdate = () => bar(v.currentTime / (v.duration || 1)); v.onerror = () => step(1); }
       else { tale.left = 5000; run(); }
       for (const n of [r.items[tale.i + 1], r.items[tale.i + 2]]) if (n && n.src) { const im = new Image(); if (n.set) { im.sizes = '100vw'; im.srcset = n.set; } else im.src = n.src; }
     }
