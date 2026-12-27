@@ -19,6 +19,7 @@ Needs Python with `playwright` and `Pillow`, and Chrome at `/usr/bin/google-chro
 | `clip.py [c e s r p]` | A reel from a chat: comments, sharing and likes leave nothing behind over the chat, also when closed very early; the same reel again and again; swiping far on short posts |
 | `nxtest9.py`, `nxtest10.py [p l s i]` | Home and story features; profiles, lists, search, inbox |
 | `seen.py` | Rings of watched stories: closed at once, tapped fast, late answers, new stories, tapping right after closing |
+| `title.py [other script]` | The top line of a highlight: its title and the profile's picture from the first moment, also while it still loads and when opened by a link. With a second script file: the same for that one, to compare |
 | `through.py [other script]` | Real touches in a story: the last one must not open the post underneath, the next picture's names and links must not open by themselves. With a second script file: the same for that one, to compare |
 | `dbl.py` | Double tap on every kind of message |
 | `pull.py`, `icon.py`, `strip.py` | Pulling at the top, the refresh ring, Safari's app banner (imitated) |
@@ -32,6 +33,7 @@ Needs Python with `playwright` and `Pillow`, and Chrome at `/usr/bin/google-chro
 | `calm.py [other script]` | Opening and closing comments, frame by frame: the page underneath never moves, also when swiping on the dark area, on a short list or right after closing; they slide out together with the text field; a tap while they leave still counts. With a second script file: the same for that one, to compare |
 | `longtalk.py [other script]` | Replies, Reply and Like on long comments, which the old page cuts off, on comments without words and on the same words twice. Without the framework's numbers, "no words" and "same words, second" are known to fail. With a second script file: the same for that one, to compare |
 | `talkvid.py [f b p c w] [other script]` | Opening and closing comments over a video in the feed, a single post and a reel from a chat: it stops, keeps its last frame instead of its cover, and goes on from the same spot. Letters pick parts, to run side by side. With a second script file: the same for that one, to compare |
+| `sound.py [other script]` | The speaker's choice is kept for the next visit: feed, full screen, story, and when the very first tap is on the speaker itself. With a second script file: the same for that one, to compare |
 | `full.py` | Videos in full screen: tapping, sound, jumping, closing, swiping back, also from a chat |
 | `long.py` | Safari's large address bar (imitated): the page scrolls, then the box takes over without a jump, also when a finger comes while the page still rolls. When does the button bar come back |
 | `edge.py` | Is the shadow of the button bar cut off |
@@ -62,6 +64,7 @@ The scripts above use Chrome. The folder `ios` does the same with **Safari on Ap
 | `ios/early.py` | Loading ahead: next pictures there without scrolling, messages and profile ready before the tap |
 | `ios/film.py` | Videos in full screen, swiping back, keyboard in a chat |
 | `ios/talk.py` | The same as `talkvid.py` in Safari, with the keyboard open too. With `old` behind it, first the script that is in main, to compare |
+| `ios/sound.py` | The same as `sound.py` in Safari, which allows sound only after a touch: do the videos go on playing when it comes |
 | `ios/calm.py` | The same as `calm.py` in Safari: does its bar stay small when the comments are pulled down and the next swipe follows at once. With `old` behind it, first the script of 0.7.16, to compare |
 | `ios/fast.py` | Quick and double taps in a chat in Safari, and several steps back right after one another, at three speeds |
 | `ios/banner.py` | Safari's "Open in the … app" popup: opening, flinging to the top, every button, going back, reloading |

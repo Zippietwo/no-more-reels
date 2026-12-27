@@ -1,6 +1,6 @@
 # No More Reels: project notes
 
-State: version 0.7.24, 27 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
+State: version 0.7.27, 27 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
 
 ## What it is
 
@@ -40,7 +40,7 @@ Icons and design are our own, not copied from Instagram.
 - **Home:** For you, Following, Favorites; stories; + for a new post or story; pull down to refresh; videos start by themselves; the next 20 posts are loaded ahead; the button bar hides while scrolling down and comes back after 60 points of scrolling up
 - **Posts:** like, list of likes, comment, repost, send, save, tagged people, hashtags, menu
 - **Comments:** sort, like, reply, show replies; drag down to close
-- **Videos:** full screen with a tap, then a tap pauses; line to jump, sound, heart with two taps; pauses behind the comments and goes on where it stopped
+- **Videos:** full screen with a tap, then a tap pauses; line to jump, sound (the speaker's last choice is kept), heart with two taps; pauses behind the comments and goes on where it stopped
 - **Stories:** reply, like, send, links, mentions, shared posts, menu, highlights; tapping the name opens the profile
 - **Profiles:** posts, reposts, tagged, saved; links; story behind the picture; follow menu; follower lists with search and buttons
 - **Search, notifications, messages:** all message types, reactions (hold or double tap), reply, unsend, pinned messages, voice messages, single reels without the endless player, search for anyone, chat info
@@ -86,6 +86,9 @@ Icons and design are our own, not copied from Instagram.
 | 0.7.22 | New name: No More Reels (before: Insta New UI). The file is now `no-more-reels.user.js`, the old one has to be deleted. Settings stay, they are kept under `nx-…` for instagram.com, not under the name |
 | 0.7.23 | Messages: a like on one of your messages shows in the list with its time and the unread mark, like in Instagram's app. Chats marked as unread and chats read on another device are right too |
 | 0.7.24 | "5 more" in the line "Followed by ..." opens the list of mutual followers |
+| 0.7.25 | Highlights show their title and the profile's picture right after the tap, no longer `highlight:` and a number while they load |
+| 0.7.26 | The speaker's last choice is kept: once sound is on, it is on again the next time the app is opened, from the first tap on, until it is switched off. In posts, full screen and stories |
+| 0.7.27 | The video in a post goes on after closing the list of likes instead of staying paused |
 
 ## Learned the hard way
 
@@ -104,10 +107,12 @@ Icons and design are our own, not copied from Instagram.
 - When the keyboard goes away and comes back, `getBoundingClientRect` counts from the visible part, but fixed things still hang on the page. The difference is where a fixed thing with `top: 0` is measured (`#tall`).
 - A text field with letters under 16px makes Safari zoom in.
 - The keyboard makes `visualViewport` smaller, and for a moment `innerHeight` too, and Safari may push the whole page up (seen in the simulator: `tests/ios/film.py` writes down every step).
+- The phone's volume buttons can't be read by a website: `volume` stays fixed on the iPhone and no `volumechange` comes when they are pressed (code of WebKit and its bug 163698, 27 December 2026). So "volume up unmutes", like in Instagram's app, isn't possible. Instead the speaker's last choice is kept in `nx-sound`. Sound is only allowed after a touch: until the first tap (`reel.free`) videos are silent and the sign says so (`silent`, `speaker`). If that first tap is on the speaker itself, it must not switch the sound off again (`flipSound`).
 - In Low Power Mode videos only start after a tap. The first tap anywhere unlocks them.
 - A stopped video in a post is only visible with the class `held` or `still`, otherwise its cover shows. Until 0.7.12 opening the comments stopped it and showed the cover, which looked like a restart; its position was never lost, neither in Chrome nor in Safari in the simulator (27 December 2026). On the real page, comments of a feed post only change the address to `/p/…/comments/` and back: no reload, no new feed data.
 - Whatever lies on top without being able to scroll passes a swipe on to the page underneath, which then moves up to its end (91 points), and at its end Safari makes the bar large. Until 0.7.16 the comments' dark layer stayed for up to 0.4 seconds after they had left the screen, unseen (seen in a recording, 27 December 2026). Now a layer that leaves takes no touches (`shutDown`), and what can't scroll stops the swipe (`stuck`). A tap in that moment is kept and done as soon as they are gone (`late`).
 - Something that changes with every step of a finger belongs on the element itself, not as a CSS variable on `html`: from there it is passed on to every element of the old page. Likewise nothing should be measured at every step.
+- What closes a window has to wake the video itself (`reel.soon` in `closeSheet`). Closing the comments changes the address and with it everything is looked at again; the list of likes changes no address, so the video in the post stayed paused until the next scroll.
 - After a CSS `rotate` a `transform: translate` moves in a circle. Turn only the inner picture.
 
 **Instagram's page**
@@ -162,6 +167,7 @@ Icons and design are our own, not copied from Instagram.
 
 ## Open points
 
+- Kept sound (0.7.26): checked in Safari in the simulator for the feed, full screen and the very first tap (0.7.23 plus this change). Story videos with sound were only checked in Chrome: in the simulator the story's video had not started when it was measured, and GitHub had no free Mac for the second run (`ios/sound.py`). If Safari refuses the sound there, the story goes on silently.
 - Quick taps in chats (0.7.20) were tested with `tests/fast.py` on the made-up Instagram in Chrome, and as a copy of the steps on the real page (27 December 2026), not with the whole app there. Seen there: a second click on a row 60 ms later adds no second step to the history; going back out of a reel, also 0.1 s after tapping it, takes its player away by itself; a heart is through as soon as the emoji row has closed (about 10 ms), leaving the chat right then doesn't lose it; a reel's player first shows only its closing button (0.3 s), the reel comes at 0.8 s. `tests/ios/fast.py` does the same in Safari but has never run. Safari may treat several steps back in a row differently from Chrome; `goBack` is built so that there is only ever one at a time.
 - Random tapping (`fast.py wild`) still sometimes ends with "The emoji row didn't open" on a slow page, when a chat is left and opened again while hearts are waiting. The heart is then taken back on screen, so nothing wrong is shown.
 - "Followed by ..." (0.7.19): the cause was seen on the real page (27 December 2026). A profile's data has `mutual_followers_count`, `profile_context_facepile_users` with only a picture and a number, and `profile_context_links_with_user_ids` with the names. Until 0.7.18 the app looked for the names in the first list, where there are none. The reading and wording of 0.7.19 were run there as a copy of their steps and gave the same line as Instagram's own, not with the whole app; a profile with several mutual followers was not seen. The page's own line links to `/name/followers/mutualOnly`. On private profiles its links for followers and following have the address `#`.
@@ -174,6 +180,7 @@ Icons and design are our own, not copied from Instagram.
 - Loading ahead works in Safari in the simulator, but only with the made-up Instagram. That Instagram's own buttons also react to the early touch in Safari on the iPhone is not tested; if they don't, everything opens as before. Pictures of stories are only loaded early if Instagram sent them along, which could not be checked.
 - Nothing can be run on a real iPhone during development. New versions are checked on a copy of Instagram in Chrome, what only Safari can show in the iPhone simulator (`tests/ios`), and important buttons on the real website. Screen recordings from the phone found most of the remaining bugs.
 - Notifications in several parts and "Follow back" were only tested on the copy.
+- Titles of highlights (seen in a recording and on the real page, 27 December 2026): a highlight's own data takes about a second after the tap, and until then its key (`highlight:` and a number) was shown as its name. Now `highOf` takes the title and the picture from the profile. Number and title of the profile's row and of the highlight's own data were the same on the real page; the whole app was only run on the made-up Instagram.
 - A story reply has never been sent for real.
 - The sticker button in a real chat is untested.
 - Following or removing someone from a list was only tested on the copy.
