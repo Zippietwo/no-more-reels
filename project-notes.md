@@ -174,6 +174,7 @@ Icons and design are our own, not copied from Instagram.
 - Loading ahead works in Safari in the simulator, but only with the made-up Instagram. That Instagram's own buttons also react to the early touch in Safari on the iPhone is not tested; if they don't, everything opens as before. Pictures of stories are only loaded early if Instagram sent them along, which could not be checked.
 - Nothing can be run on a real iPhone during development. New versions are checked on a copy of Instagram in Chrome, what only Safari can show in the iPhone simulator (`tests/ios`), and important buttons on the real website. Screen recordings from the phone found most of the remaining bugs.
 - Notifications in several parts and "Follow back" were only tested on the copy.
+- Titles of highlights (seen in a recording and on the real page, 27 December 2026): a highlight's own data takes about a second after the tap, and until then its key (`highlight:` and a number) was shown as its name. Now `highOf` takes the title and the picture from the profile. Number and title of the profile's row and of the highlight's own data were the same on the real page; the whole app was only run on the made-up Instagram.
 - A story reply has never been sent for real.
 - The sticker button in a real chat is untested.
 - Following or removing someone from a list was only tested on the copy.

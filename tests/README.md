@@ -19,6 +19,7 @@ Needs Python with `playwright` and `Pillow`, and Chrome at `/usr/bin/google-chro
 | `clip.py [c e s r p]` | A reel from a chat: comments, sharing and likes leave nothing behind over the chat, also when closed very early; the same reel again and again; swiping far on short posts |
 | `nxtest9.py`, `nxtest10.py [p l s i]` | Home and story features; profiles, lists, search, inbox |
 | `seen.py` | Rings of watched stories: closed at once, tapped fast, late answers, new stories, tapping right after closing |
+| `title.py [other script]` | The top line of a highlight: its title and the profile's picture from the first moment, also while it still loads and when opened by a link. With a second script file: the same for that one, to compare |
 | `through.py [other script]` | Real touches in a story: the last one must not open the post underneath, the next picture's names and links must not open by themselves. With a second script file: the same for that one, to compare |
 | `dbl.py` | Double tap on every kind of message |
 | `pull.py`, `icon.py`, `strip.py` | Pulling at the top, the refresh ring, Safari's app banner (imitated) |

@@ -2661,11 +2661,19 @@
       const m = tale.marks.get(name), r = db.reels.get(name), t = db.tray.find(x => x.name === name);
       return !m || !!(t && t.known >= m.at) || !!(r && r.items.some(x => x.at >= m.at && told.has(x.pk)));
     }
+    // What a highlight is called and whose it is, from the profile's list: its own data only comes a moment after opening.
+    // Opened by a link nothing is known yet. Then the name stays empty, its key is only a number.
+    function highOf(key) {
+      if (!key.startsWith('highlight:')) return null;
+      const id = key.slice(10);
+      for (const [name, list] of db.high) { const h = list.find(x => x.id === id); if (h) return { name: h.title || name, pic: (db.users.get(name) || {}).pic || '' }; }
+      return { name: '', pic: '' };
+    }
     function showTale() {
       clearTimeout(tale.timer);
       if (!tale.node) return;
       const r = db.reels.get(tale.key), media = tale.node.querySelector('.media');
-      const who = r ? r.user : db.tray.find(t => t.name === tale.key) || { name: tale.key, pic: '' };
+      const who = r ? r.user : highOf(tale.key) || db.tray.find(t => t.name === tale.key) || { name: tale.key, pic: '' };
       const s = r && r.items[tale.i];
       tale.node.querySelector('.by').innerHTML = `<button class="who" data-do="taleuser">${ava(who)}<b>${esc((r && r.title) || who.name)}</b></button><small>${s ? ago(s.at) : ''}</small><span class="sp"></span>${s && s.video ? `<button data-do="talevol" aria-label="Sound">${speaker()}</button>` : ''}<button data-do="talemenu" aria-label="More">${ico.dots}</button><button data-do="taleclose" aria-label="Close">${ico.x}</button>`;
       {                                                      // where links, names and posts are in the picture
