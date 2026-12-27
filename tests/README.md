@@ -27,6 +27,7 @@ Needs Python with `playwright` and `Pillow`, and Chrome at `/usr/bin/google-chro
 | `fast.py [part of a name] [other script]` | The chat tapped quickly with real touches, 60 to 700 ms apart, with a quick, a slow and a stale old page: twice on a chat, out and into the next, reels left early, hearts, menus, sending. `wild` (or `wild 0` to `wild 3`, to run side by side) taps around at random. All of it takes about 15 minutes, so pick a part. With a second script file: the same for that one, to compare |
 | `hollow.py [other script]` | Messages and quotes keep their content when Instagram sends them again without it. With a second script file: the same for that one, to compare |
 | `liked.py [other script]` | Likes on your messages in the list of chats: preview, time, order, unread mark, live and after loading, read again. With a second script file: the same for that one, to compare |
+| `number.py [other script]` | The number on the Messages button while Instagram's own bar is missing: read, new, back on the home screen. With a second script file: the same for that one, to compare |
 | `under.py` | Lower edge of a chat, loading older messages |
 | `keys.py` | Text field, header and held messages with the keyboard open (imitated), the "Unsend" question |
 | `sheet.py` | Comments: dragging down to close, pictures at the name, end of the list |

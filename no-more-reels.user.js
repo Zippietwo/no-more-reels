@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No More Reels
 // @description  A new interface on top of Instagram's website. The old page runs hidden underneath as the engine.
-// @version      0.7.29
+// @version      0.7.30
 // @match        https://www.instagram.com/*
 // @run-at       document-start
 // @inject-into  auto
@@ -425,6 +425,7 @@
       if (x.system_folder || x.folder) t.folder = x.system_folder || x.folder;
       t.at = Math.max(t.at, Number(x.last_activity_timestamp_ms) || 0);
       for (const q of x.slide_read_receipts || []) receipt(t, q);
+      if (typeof x.is_muted === 'boolean') t.mute = x.is_muted;
       if (typeof x.marked_as_unread === 'boolean') t.marked = x.marked_as_unread;
       if (x.slide_messages.edges.length) t.list = t.list.filter(m => !m.draft || m.at > Date.now() - 15000);   // the real data knows better than what was read off the page
       for (const e of x.slide_messages.edges) if (e && e.node && e.node.sender_fbid) onMessage(e.node, t);
@@ -3168,6 +3169,7 @@
       }
 
       if (switched) { el.bar.classList.remove('low'); }
+      reckon();
       reel.soon();
       // tab bar
       const p = location.pathname;
@@ -3183,7 +3185,28 @@
       if (myName.pic && !me.querySelector('img')) me.innerHTML = `<img class="ava" src="${esc(myName.pic)}" alt="">`;
     }
 
-    // Hides the old button bar, whatever page it is on, and copies the number of unread messages
+    // The number of unread chats. Instagram's own stands in its button bar, but on its phone page that bar is missing in the messages. There we
+    // count on from the last one we saw: a chat that has been read takes one off, one with news since then adds one.
+    const news = { n: 0, old: null, at: 0, was: new Map(), back: 0 };
+    function reckon() {
+      const link = engine.find() && !/^\/direct\//.test(location.pathname) && engine.link(h => h.startsWith('/direct/inbox')), own = link ? Number((link.textContent.match(/\d+/) || [0])[0]) : -1;
+      const all = [...db.threads.values()].filter(t => t.list.length), here = new Set(inbox());
+      if (!link) news.back = 0; else if (!news.back) news.back = Date.now();
+      // Just back from the messages its bar may still show the number from before: then ours is newer
+      const sure = link && (own !== news.old || Date.now() - news.back > 5000);
+      if (sure) { news.n = news.old = own; news.at = Date.now(); news.was = new Map(all.map(t => [t.key, unread(t)])); }
+      else for (const t of all) {
+        const now = unread(t), was = news.was.get(t.key);
+        if (was && !now) news.n--;
+        else if (!was && now && here.has(t) && !t.mute && t.at > news.at) news.n++;
+        news.was.set(t.key, now);
+      }
+      const n = sure ? own : Math.max(0, news.n, all.filter(t => here.has(t) && !t.mute && unread(t)).length);      // never less than the list shows
+      const b = el.bar.querySelector('[data-do="chat"]'), had = b.querySelector('em');
+      if (n && !had) b.insertAdjacentHTML('beforeend', `<em>${n}</em>`); else if (had) { if (!n) had.remove(); else if (had.textContent !== String(n)) had.textContent = n; }
+    }
+
+    // Hides the old button bar, whatever page it is on
     function tidy() {
       document.querySelectorAll('meta[name="apple-itunes-app"]').forEach(m => m.remove());
       for (const b of engine.find() ? engine.root.querySelectorAll('button') : []) {
@@ -3193,6 +3216,7 @@
         x.dataset.nxGone = '1';
       }
       const reels = engine.find() && engine.link(h => h === '/reels/');
+      reckon();
       if (!reels) return;
       let box = reels;
       while (box && box !== document.body && getComputedStyle(box).position !== 'fixed') box = box.parentElement;
@@ -3203,9 +3227,6 @@
         const dot = at.querySelector('.dot');
         if (red && !dot) at.insertAdjacentHTML('beforeend', '<i class="dot"></i>'); else if (!red && dot) dot.remove();
       }
-      const chat = engine.link(h => h.startsWith('/direct/inbox')), n = chat && (chat.textContent.match(/\d+/) || [])[0];
-      const b = el.bar.querySelector('[data-do="chat"]'), had = b.querySelector('em');
-      if (n && !had) b.insertAdjacentHTML('beforeend', `<em>${n}</em>`); else if (had) { if (n) had.textContent = n; else had.remove(); }
     }
 
     // ---- loading ahead ----
