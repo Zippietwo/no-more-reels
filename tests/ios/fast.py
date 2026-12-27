@@ -17,6 +17,8 @@ def ok(name, view, path):
     good = q['view'] == view and q['path'] == path and q['same'] and not q['over'] and q['mode'] == 'new' and q['play'] == (view == 'post') and q['zoom'] == 1
     bad += not good
     p.say('   ' + ('OK' if good else '!! WRONG'), name, '' if good else q)
+    if not good:
+        p.say('      ', ', '.join(p.js('return __t.slice(-14)')))
 
 
 def at(find):
@@ -49,20 +51,19 @@ def start():
     p.open('/'); p.wait("r&&r.querySelectorAll('#feed .post').length")
     # __late: how long after the finger the page hears of it
     p.js("window.__here=1;window.__late=[];addEventListener('pointerdown',e=>__late.push(Math.round(performance.now()-e.timeStamp)),true);r.addEventListener('pointerdown',e=>__late.push(Math.round(performance.now()-e.timeStamp)),true);return 1")
+    # __t: the order of taps, clicks and changes of the screen
+    p.js("""window.__t=[];const n=k=>e=>__t.push(k+(k==='end'&&e.defaultPrevented?' stopped':'')+' '+Math.round(e.timeStamp%1e5)+(Math.round(performance.now()-e.timeStamp)>40?' late':''));
+        r.addEventListener('touchstart',n('start'),true);r.addEventListener('touchend',n('end'),true);r.addEventListener('click',n('click'),true);
+        new MutationObserver(()=>__t.push('chat '+Math.round(performance.now()%1e5))).observe(r.getElementById('thread'),{attributes:true,attributeFilter:['hidden']});return 1""")
 
 
 def zooms(rounds=12):
-    """A chat tapped twice over and over: Safari zooms in only now and then. Notes the order of taps, clicks and the change of the screen."""
-    def begin():
-        p.js("""window.__t=[];const n=k=>e=>__t.push(k+(k==='end'&&e.defaultPrevented?' stopped':'')+' '+Math.round(e.timeStamp%1e5)+(Math.round(performance.now()-e.timeStamp)>40?' late':''));
-            r.addEventListener('touchstart',n('start'),true);r.addEventListener('touchend',n('end'),true);r.addEventListener('click',n('click'),true);
-            new MutationObserver(()=>__t.push('chat '+Math.round(performance.now()%1e5))).observe(r.getElementById('thread'),{attributes:true,attributeFilter:['hidden']});return 1""")
-        p.tap("r.querySelector('#bar [data-do=chat]')", 2)
-    begin()
+    """A chat tapped twice over and over: Safari zooms in only now and then."""
+    p.tap("r.querySelector('#bar [data-do=chat]')", 2)
     for i in range(rounds):
-        p.js('__t.length=0;return 1'); twice(ROW); time.sleep(1.5); ok(f'chat tapped twice, round {i + 1}', 'thread', C); p.say('      ', ', '.join(p.js('return __t')))
+        twice(ROW); time.sleep(1.5); ok(f'chat tapped twice, round {i + 1}', 'thread', C)
         if p.js('return visualViewport.scale') != 1:
-            p.shot(f'fast-zoomed-{i + 1}'); start(); begin()
+            p.shot(f'fast-zoomed-{i + 1}'); start(); p.tap("r.querySelector('#bar [data-do=chat]')", 2)
         else:
             p.tap(BACK, 1)
     p.tap("r.querySelector('#bar [data-do=home]')", 1)

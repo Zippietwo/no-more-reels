@@ -1722,6 +1722,7 @@
       .com { display: flex; align-items: flex-start; gap: 11px; padding: 9px 16px; } .com .ava { width: 34px; height: 34px; } .com small { color: var(--dim); font-size: 12.500px; } .com div { min-width: 0; overflow-wrap: anywhere; }
       .com .at, .com i { font-style: normal; font-weight: 500; color: var(--accent); }
       .write { border-top: .5px solid var(--line); padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); } .write button { width: 100%; justify-content: flex-start; background: var(--card); border-radius: 20px; padding: 10px 16px; color: var(--dim); }
+      #cover { position: fixed; z-index: 60; left: 0; right: 0; height: 60px; touch-action: none; } #cover[hidden] { display: none; }
       .story { position: fixed; inset: 0; z-index: 40; background: #000; color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; animation: fade .18s; }
       .story .media { position: absolute; inset: 0; height: 100dvh; } .story .media img, .story .media video { width: 100%; height: 100%; object-fit: contain; }
       .story .bars { position: absolute; left: 10px; right: 10px; top: 8px; display: flex; gap: 4px; } .story .bars i { flex: 1; height: 2.500px; border-radius: 2px; background: rgba(255,255,255,.35); overflow: hidden; } .story .bars u { display: block; height: 100%; width: 0; background: #fff; }
@@ -2590,20 +2591,17 @@
         if (!early && !again) { tapped = { x: e.clientX, y: e.clientY, at: Date.now(), down }; return; }
         early = false; e.stopImmediatePropagation(); e.preventDefault();
       }, true);
-      // Safari zooms in on such a second tap, because it doesn't know yet that the new screen allows no zooming. On a chat in the list the second
-      // tap can even be over before the first one counts as a click, so there the fingers themselves are compared.
-      let finger = null, row = null;
-      root.addEventListener('touchstart', e => { const q = e.touches[0]; finger = e.touches.length === 1 ? { x: q.clientX, y: q.clientY, at: since(e), row: e.composedPath().find(n => n.dataset && n.dataset.thread) } : null; }, { capture: true, passive: true });
-      root.addEventListener('touchend', e => {
-        const q = e.changedTouches[0], f = finger, before = row;
-        if (e.touches.length) return;
-        finger = row = null;
-        const twice = f && before && f.at - before.at < 400 && Math.hypot(f.x - before.x, f.y - before.y) < 30;
-        if (e.cancelable && (twice || spot(q, 400))) {
-          e.preventDefault();
-          if (twice && before.row.isConnected) setTimeout(() => { if (tapped.at < before.at && view === 'inbox') before.row.click(); }, 300);   // the first tap only stopped the list from scrolling: this one counts
-        } else if (f && f.row && Math.hypot(q.clientX - f.x, q.clientY - f.y) < 10) row = f;
-      }, { capture: true, passive: false });
+      // Safari zooms in on such a second tap, often without telling the page about it: it takes what lies under the finger, and makes that as wide as
+      // the screen. So for a moment something invisible lies there that is that wide already.
+      root.addEventListener('touchend', e => { if (!e.touches.length && e.cancelable && spot(e.changedTouches[0], 400)) e.preventDefault(); }, { capture: true, passive: false });
+      const cover = document.createElement('i');
+      cover.id = 'cover'; cover.hidden = true; root.getElementById('over').after(cover);
+      shift.cover = () => {
+        if (Date.now() - tapped.at > 1500) return;
+        cover.style.top = tapped.y - 30 + 'px'; cover.hidden = false;
+        clearTimeout(shift.t); shift.t = setTimeout(() => { cover.hidden = true; }, 450);
+      };
+      cover.addEventListener('click', e => { cover.hidden = true; const n = root.elementFromPoint(e.clientX, e.clientY); if (n) n.click(); });   // a tap beside the first one: meant for what is there
       root.addEventListener('click', e => { if ((swallow || leaving()) && e.isTrusted) { if (!swallow) late(e.target); swallow = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);   // letting go after holding is not a tap
       const at = e => { const n = e.target.closest('.bb, .heart, .quote'); return n && n.closest('.m[data-m]'); };
       el.thread.addEventListener('pointerdown', e => {
@@ -3085,7 +3083,7 @@
     function closeSheet(stepped) {
       if (!sheet) return;
       sheet = ''; clearTimeout(tale.timer); tale.video.pause(); tale.node = null;
-      if (el.over.querySelector('.look')) { shift.at = Date.now(); reel.back(); dark(false); if (!stepped) steps.drop(); }
+      if (el.over.querySelector('.look')) { shift.at = Date.now(); shift.cover(); reel.back(); dark(false); if (!stepped) steps.drop(); }
       el.over.innerHTML = '';
       reel.soon();                                           // the video underneath goes on, nothing else may happen to wake it
     }
@@ -3159,7 +3157,7 @@
       if (v === 'thread' && r.view === 'thread' && !switched) paintThread(r.key);
       if (switched) {
         const old = shown;
-        if (/^(inbox|thread)$/.test(v) || /^(inbox|thread)$/.test(view)) { shift.at = Date.now(); shift.fresh = (v === 'thread' ? view !== 'post' : v === 'post') ? shift.at : 0; }
+        if (/^(inbox|thread)$/.test(v) || /^(inbox|thread)$/.test(view)) { shift.at = Date.now(); shift.fresh = (v === 'thread' ? view !== 'post' : v === 'post') ? shift.at : 0; shift.cover(); }
         view = v; if (r.view === v || v === 'classic') shown = id;
         if ((old || v !== 'home') && v !== 'thread') win.to(0, v === 'classic' ? 0 : keepY[shown] || 0);
         if (v !== 'classic' && !win.long) scrollNow(0, 1);

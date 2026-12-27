@@ -78,13 +78,13 @@ def chat_tapped_twice_on_a_busy_phone(z,g):
     W(z.pg,2500+z.slow);r=clean(z,TA,clicks=[])
     return r+(['zoomed'] if z.pg.evaluate('visualViewport.scale')!=1 else [])
 @test
-def chat_tapped_twice_before_the_first_counts(z,g):
-    # both taps are over before Safari makes the first one a click: the second must be stopped (or Safari zooms in), and the chat opens all the same
+def something_wide_under_the_finger(z,g):
+    # Safari zooms in on what lies under the second tap unless that is as wide as the screen. A tap beside the first one still counts
     if g>150:return []
-    q=z.pg.evaluate("""async([k,g])=>{const e=nx.shadowRoot.querySelector(`#inbox [data-thread="${k}"]`),b=e.getBoundingClientRect(),out=[];
-        const t=new Touch({identifier:1,target:e,clientX:b.x+90,clientY:b.y+20}),go=(n,l)=>e.dispatchEvent(new TouchEvent(n,{bubbles:true,composed:true,cancelable:true,touches:l,targetTouches:l,changedTouches:[t]}));
-        for(let i=0;i<2;i++){go('touchstart',[t]);await new Promise(f=>setTimeout(f,30));out.push(go('touchend',[]));if(!i)await new Promise(f=>setTimeout(f,g))}return out}""",[A,g])
-    W(z.pg,2500+z.slow);return clean(z,TA,clicks=[])+([] if q==[True,False] else ['stopped wrongly '+str(q)])
+    q=z.row(A);z.till("!r.getElementById('thread').hidden");w=lambda:Q(z.pg,f"r.elementFromPoint({q[0]},{q[1]}).getBoundingClientRect().width/innerWidth")
+    a=w();W(z.pg,900);b=Q(z.pg,"!r.getElementById('cover').hidden");W(z.pg,1500+z.slow)
+    p=z.back();z.till("!r.getElementById('inbox').hidden");W(z.pg,g);z.pg.touchscreen.tap(p[0]+330,p[1]);W(z.pg,600)
+    c=z.state();return ([] if a==1 and not b else [f'wide {a}, still there {b}'])+([] if c['clicks'] or c['path']!=I or c['toasts'] or c['over'] else ['the tap beside it was lost'])
 @test
 def two_chats_tapped(z,g):
     p=z.at(f"r.querySelector('#inbox [data-thread=\"{B2}\"]')");z.row(A);W(z.pg,g);
