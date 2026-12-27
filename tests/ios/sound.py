@@ -21,6 +21,15 @@ def to(n):
     p.js(f"const a=r.querySelector('#app'),x=r.querySelectorAll('#feed .slide[data-video]')[{n}];a.scrollTop+=x.getBoundingClientRect().top-150;return 1"); time.sleep(1.5)
 
 
+def story(name, muted, kept):
+    p.js("r.querySelector('#app').scrollTop=0;return 1"); time.sleep(.6)
+    p.tap("r.querySelectorAll('#tray [data-story]')[1]", 1.5); p.wait("r.querySelector('.story video')", 9)
+    t = time.time()
+    while time.time() - t < 6 and not p.js("const v=r.querySelector('.story video');return !!v&&v.currentTime>.1"):
+        p.say('      ', p.js("const v=r.querySelector('.story video');return v&&{paused:v.paused,at:v.currentTime,ready:v.readyState,network:v.networkState,error:v.error&&v.error.message}")); time.sleep(.2)
+    p.say('      started after', round(time.time() - t, 1), 's'); ok(name, muted, kept)
+
+
 def anew():
     p.open('/'); p.wait("r&&r.querySelectorAll('#feed .post').length"); p.swipe(200, 600, 200, 350); time.sleep(1); to(0)
 
@@ -35,9 +44,10 @@ try:
     to(2); ok('and the one after', False, 'on')
     anew(); p.tap("r.querySelector('#feed .slide.playing')", 1.5); ok('first tap opens full screen: sound', False, 'on')
     p.tap("r.querySelector('.look .x')", 1.5); ok('closed: goes on with sound', False, 'on')
-    p.js("r.querySelector('#app').scrollTop=0;return 1"); time.sleep(.6)
-    p.tap("r.querySelectorAll('#tray [data-story]')[1]", 1.5); p.wait("r.querySelector('.story video')", 9); time.sleep(.3); ok('story video: sound', False, 'on')
+    story('story video: sound', False, 'on')
+    p.tap("r.querySelector('.story [data-do=talevol]')", .1); ok('speaker in the story: off, kept', True, 'off')
     anew(); p.tap(VOL, 1); p.tap(VOL, 1); ok('speaker twice: off, kept', True, 'off')
+    story('story video without sound, to compare', True, 'off')
 except Exception:
     bad += 1; p.say('!!', traceback.format_exc()); p.shot('broken')
 finally:
