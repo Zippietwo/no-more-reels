@@ -2590,8 +2590,20 @@
         if (!early && !again) { tapped = { x: e.clientX, y: e.clientY, at: Date.now(), down }; return; }
         early = false; e.stopImmediatePropagation(); e.preventDefault();
       }, true);
-      // Safari zooms in on such a second tap, because it doesn't know yet that the new screen allows no zooming
-      root.addEventListener('touchend', e => { if (!e.touches.length && e.cancelable && spot(e.changedTouches[0], 400)) e.preventDefault(); }, { capture: true, passive: false });
+      // Safari zooms in on such a second tap, because it doesn't know yet that the new screen allows no zooming. On a chat in the list the second
+      // tap can even be over before the first one counts as a click, so there the fingers themselves are compared.
+      let finger = null, row = null;
+      root.addEventListener('touchstart', e => { const q = e.touches[0]; finger = e.touches.length === 1 ? { x: q.clientX, y: q.clientY, at: since(e), row: e.composedPath().find(n => n.dataset && n.dataset.thread) } : null; }, { capture: true, passive: true });
+      root.addEventListener('touchend', e => {
+        const q = e.changedTouches[0], f = finger, before = row;
+        if (e.touches.length) return;
+        finger = row = null;
+        const twice = f && before && f.at - before.at < 400 && Math.hypot(f.x - before.x, f.y - before.y) < 30;
+        if (e.cancelable && (twice || spot(q, 400))) {
+          e.preventDefault();
+          if (twice && before.row.isConnected) setTimeout(() => { if (tapped.at < before.at && view === 'inbox') before.row.click(); }, 300);   // the first tap only stopped the list from scrolling: this one counts
+        } else if (f && f.row && Math.hypot(q.clientX - f.x, q.clientY - f.y) < 10) row = f;
+      }, { capture: true, passive: false });
       root.addEventListener('click', e => { if ((swallow || leaving()) && e.isTrusted) { if (!swallow) late(e.target); swallow = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);   // letting go after holding is not a tap
       const at = e => { const n = e.target.closest('.bb, .heart, .quote'); return n && n.closest('.m[data-m]'); };
       el.thread.addEventListener('pointerdown', e => {

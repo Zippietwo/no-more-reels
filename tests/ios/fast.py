@@ -51,6 +51,23 @@ def start():
     p.js("window.__here=1;window.__late=[];addEventListener('pointerdown',e=>__late.push(Math.round(performance.now()-e.timeStamp)),true);r.addEventListener('pointerdown',e=>__late.push(Math.round(performance.now()-e.timeStamp)),true);return 1")
 
 
+def zooms(rounds=12):
+    """A chat tapped twice over and over: Safari zooms in only now and then. Notes the order of taps, clicks and the change of the screen."""
+    def begin():
+        p.js("""window.__t=[];const n=k=>e=>__t.push(k+(k==='end'&&e.defaultPrevented?' stopped':'')+' '+Math.round(e.timeStamp%1e5)+(Math.round(performance.now()-e.timeStamp)>40?' late':''));
+            r.addEventListener('touchstart',n('start'),true);r.addEventListener('touchend',n('end'),true);r.addEventListener('click',n('click'),true);
+            new MutationObserver(()=>__t.push('chat '+Math.round(performance.now()%1e5))).observe(r.getElementById('thread'),{attributes:true,attributeFilter:['hidden']});return 1""")
+        p.tap("r.querySelector('#bar [data-do=chat]')", 2)
+    begin()
+    for i in range(rounds):
+        p.js('__t.length=0;return 1'); twice(ROW); time.sleep(1.5); ok(f'chat tapped twice, round {i + 1}', 'thread', C); p.say('      ', ', '.join(p.js('return __t')))
+        if p.js('return visualViewport.scale') != 1:
+            p.shot(f'fast-zoomed-{i + 1}'); start(); begin()
+        else:
+            p.tap(BACK, 1)
+    p.tap("r.querySelector('#bar [data-do=home]')", 1)
+
+
 def round_trip():
     twice("r.querySelector('#bar [data-do=chat]')"); time.sleep(2); ok('Messages tapped twice', 'inbox', I)
     twice(ROW); time.sleep(3); ok('chat tapped twice', 'thread', C)
@@ -74,6 +91,10 @@ try:
     p.calibrate(); start(); p.tips()
     p.call('POST', '/appium/settings', {'settings': {'waitForIdleTimeout': 0, 'animationCoolOffTimeout': 0}})
     p.record('fast')
+    try:
+        zooms()
+    except Exception as e:
+        bad += 1; p.say('   !! broke off:', str(e)[:500]); p.shot('fast-broken-zooms'); start()
     for gap in [int(x) for x in sys.argv[3:]] or [0, 300, 700]:
         p.say('==', gap, 'ms extra between taps')
         try:

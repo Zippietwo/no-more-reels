@@ -78,6 +78,14 @@ def chat_tapped_twice_on_a_busy_phone(z,g):
     W(z.pg,2500+z.slow);r=clean(z,TA,clicks=[])
     return r+(['zoomed'] if z.pg.evaluate('visualViewport.scale')!=1 else [])
 @test
+def chat_tapped_twice_before_the_first_counts(z,g):
+    # both taps are over before Safari makes the first one a click: the second must be stopped (or Safari zooms in), and the chat opens all the same
+    if g>150:return []
+    q=z.pg.evaluate("""async([k,g])=>{const e=nx.shadowRoot.querySelector(`#inbox [data-thread="${k}"]`),b=e.getBoundingClientRect(),out=[];
+        const t=new Touch({identifier:1,target:e,clientX:b.x+90,clientY:b.y+20}),go=(n,l)=>e.dispatchEvent(new TouchEvent(n,{bubbles:true,composed:true,cancelable:true,touches:l,targetTouches:l,changedTouches:[t]}));
+        for(let i=0;i<2;i++){go('touchstart',[t]);await new Promise(f=>setTimeout(f,30));out.push(go('touchend',[]));if(!i)await new Promise(f=>setTimeout(f,g))}return out}""",[A,g])
+    W(z.pg,2500+z.slow);return clean(z,TA,clicks=[])+([] if q==[True,False] else ['stopped wrongly '+str(q)])
+@test
 def two_chats_tapped(z,g):
     p=z.at(f"r.querySelector('#inbox [data-thread=\"{B2}\"]')");z.row(A);W(z.pg,g);
     if g<200:z.pg.touchscreen.tap(*p)
