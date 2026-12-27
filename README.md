@@ -30,7 +30,7 @@ New: home, stories, highlights, posts, profiles, followers and following, commen
 - **Posts:** like, comment, repost, send, save, see who liked it, see who is tagged, tap hashtags and mentions. On a post by several accounts each name opens its own profile. `⋯` opens Instagram's own menu.
 - **Videos:** tap one to see it in full screen, tap again to pause. Tap twice for a heart, drag the line at the bottom to jump, and close it by dragging down, swiping back or with x. It pauses while you read or write comments and then goes on where it stopped.
 - **Stories:** reply, like or send from the line at the bottom. Tap right for the next picture; after the last one of a highlight you are back on the profile. Links, mentions and shared posts in a story can be tapped, and so can the name.
-- **Profiles:** posts, reposts, tagged and saved posts, all links, the story behind the picture, who you follow that also follows them ("Followed by ..."), and Instagram's menus for following, muting or blocking.
+- **Profiles:** posts, reposts, tagged and saved posts, all links, the story behind the picture, who you follow that also follows them ("Followed by ...", tap "more" for the whole list), and Instagram's menus for following, muting or blocking.
 - **Notifications:** everything the website receives, older ones load while you scroll. It seems to get fewer kinds than Instagram's app, for example no poll results.
 - **Lists:** search, follow, unfollow and remove people.
 - **Search:** ✕ removes one recent search, "Clear all" removes them all. They leave the list only once Instagram has deleted them. The last known list is kept on the phone, so it shows at once.
