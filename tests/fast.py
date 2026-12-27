@@ -86,6 +86,18 @@ def something_wide_under_the_finger(z,g):
     p=z.back();z.till("!r.getElementById('inbox').hidden");W(z.pg,g);z.pg.touchscreen.tap(p[0]+330,p[1]);W(z.pg,600)
     c=z.state();return ([] if a==1 and not b else [f'wide {a}, still there {b}'])+([] if c['clicks'] or c['path']!=I or c['toasts'] or c['over'] else ['the tap beside it was lost'])
 @test
+def something_wide_under_back_and_the_bar(z,g):
+    # these buttons are narrow themselves, so there it has to lie at once. Tapping the next button of the bar right away still works
+    if g>150:return []
+    w=lambda q:Q(z.pg,f"r.elementFromPoint({q[0]},{q[1]}).getBoundingClientRect().width/innerWidth");z.open();bad=[]
+    q=z.back();a=w(q);z.till("!r.getElementById('inbox').hidden");W(z.pg,1200+z.slow)
+    if a!=1:bad.append(f'back {a}')
+    q=z.tap("r.querySelector('#bar [data-do=home]')");a=w(q);W(z.pg,1500+z.slow)
+    if a!=1 or z.state()['view']!='home':bad.append(f'home {a}')
+    p=z.at("r.querySelector('#bar [data-do=home]')");z.tap("r.querySelector('#bar [data-do=search]')");W(z.pg,g);z.pg.touchscreen.tap(*p);W(z.pg,1500+z.slow)
+    if z.state()['view']!='home':bad.append('the next button was lost')
+    return bad+(z.pg.err and [str(z.pg.err)[:200]] or [])
+@test
 def two_chats_tapped(z,g):
     p=z.at(f"r.querySelector('#inbox [data-thread=\"{B2}\"]')");z.row(A);W(z.pg,g);
     if g<200:z.pg.touchscreen.tap(*p)

@@ -18,7 +18,8 @@ def ok(name, view, path):
     bad += not good
     p.say('   ' + ('OK' if good else '!! WRONG'), name, '' if good else q)
     if not good:
-        p.say('      ', ', '.join(p.js('return __t.slice(-14)')))
+        p.say('      ', ', '.join(p.js('return window.__t?__t.slice(-14):[]')))
+    return good
 
 
 def at(find):
@@ -57,16 +58,17 @@ def start():
         new MutationObserver(()=>__t.push('chat '+Math.round(performance.now()%1e5))).observe(r.getElementById('thread'),{attributes:true,attributeFilter:['hidden']});return 1""")
 
 
-def zooms(rounds=12):
-    """A chat tapped twice over and over: Safari zooms in only now and then."""
-    p.tap("r.querySelector('#bar [data-do=chat]')", 2)
-    for i in range(rounds):
-        twice(ROW); time.sleep(1.5); ok(f'chat tapped twice, round {i + 1}', 'thread', C)
-        if p.js('return visualViewport.scale') != 1:
-            p.shot(f'fast-zoomed-{i + 1}'); start(); p.tap("r.querySelector('#bar [data-do=chat]')", 2)
+def zooms(rounds=8):
+    """Messages, a chat and back tapped twice over and over: Safari zooms in only now and then."""
+    home, chat = "r.querySelector('#bar [data-do=home]')", "r.querySelector('#bar [data-do=chat]')"
+    for i in range(1, rounds + 1):
+        for name, find, view, path in ('Messages', chat, 'inbox', I), ('chat', ROW, 'thread', C), ('back', BACK, 'inbox', I):
+            twice(find); time.sleep(1.5)
+            if not ok(f'{name} tapped twice, round {i}', view, path):
+                p.shot(f'fast-zoomed-{i}-{name}'); start()
+                break
         else:
-            p.tap(BACK, 1)
-    p.tap("r.querySelector('#bar [data-do=home]')", 1)
+            p.tap(home, 1)
 
 
 def round_trip():

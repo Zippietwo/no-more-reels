@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No More Reels
 // @description  A new interface on top of Instagram's website. The old page runs hidden underneath as the engine.
-// @version      0.7.28
+// @version      0.7.29
 // @match        https://www.instagram.com/*
 // @run-at       document-start
 // @inject-into  auto
@@ -2588,11 +2588,11 @@
       root.addEventListener('click', e => {
         if (!e.isTrusted || !e.detail) return;               // made by a script or by a keyboard
         const again = spot(e, 400);
-        if (!early && !again) { tapped = { x: e.clientX, y: e.clientY, at: Date.now(), down }; return; }
+        if (!early && !again) { tapped = { x: e.clientX, y: e.clientY, at: Date.now(), down }; if (e.target.closest('#bar button, [data-do="back"]')) shift.cover(); return; }
         early = false; e.stopImmediatePropagation(); e.preventDefault();
       }, true);
       // Safari zooms in on such a second tap, often without telling the page about it: it takes what lies under the finger, and makes that as wide as
-      // the screen. So for a moment something invisible lies there that is that wide already.
+      // the screen. So for a moment something invisible lies there that is that wide already: once the screen has changed, and on narrow buttons at once.
       root.addEventListener('touchend', e => { if (!e.touches.length && e.cancelable && spot(e.changedTouches[0], 400)) e.preventDefault(); }, { capture: true, passive: false });
       const cover = document.createElement('i');
       cover.id = 'cover'; cover.hidden = true; root.getElementById('over').after(cover);
