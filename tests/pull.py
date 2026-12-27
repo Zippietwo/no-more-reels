@@ -1,0 +1,21 @@
+from nxtest9 import *
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    pg=start(b,'early');cdp=pg.context.new_cdp_session(pg);pg.evaluate("window.minY=9999;addEventListener('scroll',()=>{minY=Math.min(minY,scrollY)},true)")
+    touch=lambda t,x=0,y=0:cdp.send('Input.dispatchTouchEvent',{'type':t,'touchPoints':[] if t=='touchEnd' else [{'x':x,'y':y}]})
+    def move(x0,y0,x1,y1,n=12,end=True,hold=0):
+        touch('touchStart',x0,y0)
+        for i in range(1,n+1):touch('touchMove',x0+(x1-x0)*i/n,y0+(y1-y0)*i/n);W(pg,16)
+        if hold:W(pg,hold)
+        if end:touch('touchEnd')
+    Y=lambda:pg.evaluate('[nx.shadowRoot.querySelector(`#app`).scrollTop|0,"page itself",scrollY,window.minY,"bar",nx.shadowRoot.querySelector("#bar").getBoundingClientRect().top|0]')
+    P=lambda:Q(pg,"[r.getElementById('pull').className,getComputedStyle(r.getElementById('pull')).opacity]")
+    org=pg.evaluate('performance.timeOrigin')
+    print('start',Y());move(200,300,200,370,end=False);W(pg,100);print('short pull',Y(),P());pg.screenshot(path='pl1.png');touch('touchEnd');W(pg,500);print('  let go',Y(),P(),'reloaded',org!=pg.evaluate('performance.timeOrigin'))
+    move(200,300,200,480,end=False);W(pg,100);print('long pull',Y(),P());pg.screenshot(path='pl2.png');touch('touchEnd');W(pg,2500);print('  let go: reloaded',org!=pg.evaluate('performance.timeOrigin'),vis(pg))
+    pg.evaluate("window.minY=9999;addEventListener('scroll',()=>{minY=Math.min(minY,scrollY)},true)")
+    move(200,500,200,200);W(pg,600);print('scroll down works',Y());move(200,100,200,740,n=30,end=False);W(pg,60);print('up past the top, finger still on it',Y());touch('touchEnd');W(pg,300);print('  let go',Y());move(200,600,200,200);W(pg,500);print('scrolls again',Y())
+    pg.evaluate('nx.shadowRoot.querySelector(`#app`).scrollTop=1');W(pg,400);x0=Q(pg,"r.getElementById('tray').scrollLeft");move(350,110,100,118);W(pg,500);print('tray sideways',x0,'->',Q(pg,"r.getElementById('tray').scrollLeft"),Y())
+    B(pg,'talk');W(pg,1800);L=lambda:Q(pg,"r.querySelector('.sheet .in').scrollTop|0");move(200,600,200,300);W(pg,500);a=L();move(200,300,200,380);W(pg,500);print('comments list down/up',a,L(),Y());move(200,300,200,640,n=20);W(pg,600);print('  to its top',L(),vis(pg),P(),pg.err)
+    pg.goto('https://www.instagram.com/direct/inbox/');W(pg,2500);move(200,400,200,460,end=False);print('inbox pull',P(),Y());touch('touchEnd');W(pg,400)
+    T(pg,"r.querySelector('#inbox [data-thread]')");W(pg,2500);C=lambda:Q(pg,"r.getElementById('thread').scrollTop|0");y=C();move(200,300,200,500);W(pg,500);print('chat scrolls',y,'->',C(),Y(),pg.err)

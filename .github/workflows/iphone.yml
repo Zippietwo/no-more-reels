@@ -1,0 +1,85 @@
+# Opens the interface in Safari on Apple's iPhone simulator, with the made-up Instagram.
+# This only starts when tests/ios/run.txt changes, never on ordinary pushes.
+name: iPhone simulator
+on:
+  push:
+    branches-ignore: [main]  # merging would only repeat the run of the branch
+    paths: [tests/ios/run.txt]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  APPIUM_HOME: ${{ github.workspace }}/.appium
+  DEVICE: iPhone 17 Pro
+  OUT: ${{ github.workspace }}/out
+jobs:
+  look:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the simulator
+        run: |
+          mkdir -p "$OUT"
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys,os;d=json.load(sys.stdin)['devices'];r=max((k for k in d if '.iOS-26' in k and any(x['name']==os.environ['DEVICE'] for x in d[k])),key=lambda k:int(k.split('-')[-1]));print(next(x['udid'] for x in d[r] if x['name']==os.environ['DEVICE']))")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcrun simctl boot "$UDID"
+          xcrun simctl list devices booted
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .appium
+            wda
+          key: appium-4.1.0-xcuitest-13.15.0-${{ runner.os }}
+      - name: Appium
+        run: |
+          npm install --silent --no-fund --no-audit --prefix "$RUNNER_TEMP/appium" appium@4.1.0
+          echo "$RUNNER_TEMP/appium/node_modules/.bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/appium/node_modules/.bin:$PATH"
+          [ -d .appium/node_modules/appium-xcuitest-driver ] || appium driver install --source=npm appium-xcuitest-driver@13.15.0
+          [ -d wda ] || appium driver run xcuitest download-wda -- --kind=sim --platform=iOS --outdir="$PWD/wda"
+          ls wda
+      - name: The made-up Instagram
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" -q install Pillow
+          sh tests/ios/cert.sh "$RUNNER_TEMP/cert"
+          echo "127.0.0.1 www.instagram.com l.instagram.com x.cdninstagram.com" | sudo tee -a /etc/hosts
+          sudo "$RUNNER_TEMP/py/bin/python" tests/ios/server.py "$RUNNER_TEMP/cert/cert.pem" "$RUNNER_TEMP/cert/key.pem" > "$OUT/server.txt" 2>&1 &
+          xcrun simctl bootstatus "$UDID"
+          xcrun simctl keychain "$UDID" add-root-cert "$RUNNER_TEMP/cert/ca.pem"
+          curl -sS --cacert "$RUNNER_TEMP/cert/ca.pem" https://www.instagram.com/__blank | head -c 80
+      - name: A stand-in for the Instagram app, so that Safari shows its popup
+        run: |
+          sh tests/ios/standin/build.sh "$RUNNER_TEMP/standin"
+          xcrun simctl install "$UDID" "$RUNNER_TEMP/standin/standin.app"
+          for i in $(seq 20); do grep -q "list of app addresses" "$OUT/server.txt" && break; sleep 1; done
+      - name: Look at it
+        run: |
+          appium --log "$OUT/appium.txt" --log-level error:info > /dev/null 2>&1 &
+          for i in $(seq 40); do curl -s http://127.0.0.1:4723/status > /dev/null && break; sleep 1; done
+          grep -v '^#' tests/ios/run.txt | while read -r file rest; do
+            [ -n "$file" ] || continue
+            OUT="$OUT/${file%.py}" python3 "tests/ios/$file" "$UDID" "$PWD/wda/WebDriverAgentRunner-Runner.app" $rest < /dev/null || echo "$file reported problems" | tee -a "$OUT/failed.txt"
+          done
+          [ ! -f "$OUT/failed.txt" ]
+      - name: If it stopped early, what is on the screen
+        if: failure()
+        run: xcrun simctl io "$UDID" screenshot "$OUT/end.png"
+      - name: Pictures into the log
+        if: always()
+        # Claude can read the log of a run but not download its files, so small copies go in here. tests/ios/fetch.py takes them out again.
+        run: |
+          find "$OUT" -name '*.mp4' | while read -r f; do avconvert --quiet --preset Preset640x480 --source "$f" --output "${f%.mp4}.small.mov" < /dev/null || true; done
+          echo "=====PICTURES"
+          tar -czf - -C "$OUT" --exclude appium.txt --exclude '*.mp4' . | base64 -b 4000
+          echo "=====END"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone
+          path: out
+          retention-days: 7

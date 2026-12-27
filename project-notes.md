@@ -1,0 +1,184 @@
+# No More Reels: project notes
+
+State: version 0.7.22, 27 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
+
+## What it is
+
+A free userscript for Safari on the iPhone. It hides Instagram's website and draws a new, app-like interface on top, without Reels, ads or suggested posts. The old page keeps running underneath as the engine.
+
+- Repo: `Zippietwo/no-more-reels` (public, started with 0.7.22 from clean files). Older history: `Zippietwo/insta-new-ui` (private). The app is one file: `no-more-reels.user.js`
+- Runs in the free Userscripts extension for Safari
+- Phone: iPhone with a 402 × 874 screen, iOS 26 design, often in Low Power Mode
+
+## How it got here
+
+1. The wish was to turn off Reels in Instagram, like Shorts on YouTube.
+2. A real app was the first idea, a wrapper around the website. There is no Mac, and installing it on the iPhone wasn't practical, so it became a userscript in Safari.
+3. The first script only hid parts of the website. The feed kept jumping and the bars were buggy.
+4. So everything was rewritten: a complete new interface that only uses the website as its engine. This solved the jumping and is still the design today.
+
+## How it works
+
+1. **Data:** reads what the page receives anyway (hooks `JSON.parse` and `Response.json`, plus the data embedded in the page).
+2. **Engine:** the hidden old page (`[id^="mount_"]`). A tap in the new interface presses the real button there. No own requests to Instagram's private interfaces. The only exception is a sharper picture for shared posts whose preview is tiny.
+3. **UI:** drawn in a shadow root (`#nx`). The address decides which screen is shown, so "back" keeps working.
+4. **Typing:** Instagram's own text field stays visible, in chats, comments and story replies. While the keyboard is open, the script moves the field above it (`--nx-dy`) and fits the chat into the part of the screen that is left (`seat`).
+5. Instagram's own menus and windows are shown on top when needed ("lent"): post menu, sharing, follow menu, story menu, stickers, chat info. Small ones are moved to the middle, because in the hidden page they hang on a button that is somewhere else.
+
+6. **Scrolling:** the screens scroll inside `#app`, a chat inside `#thread`. The page itself rests one pixel below its top. The exception: while Safari's address bar is large, the page itself is long and scrolls (`win.long`), because only that makes the bar small. When the bar is small, the page may roll to a stop by itself; then the box takes over at the same spot (`fit`). Only when the next finger comes while the page still rolls does the box take over at once: the page rolls on unseen, the box sticks to the screen (`roll`), and the script moves it with that finger and lets it glide (`own`, `glide`). Its place is not what Safari tells the page but a little further (`ahead`). When everything rests, the page goes back to its place (`land`). `win` in the code stands for whatever scrolls right now.
+7. **Finding a message:** by its number. React keeps it on the elements of the old page (`engine.idOf`), and it is the same number as in the data. Text and sender are only the fallback. Comments are found the same way (`engine.noteOf`).
+
+8. **Steps back:** what opens without an address of its own (full screen, a reel from a chat and its comments) gets its own step in the history (`steps`). The old page never hears of these steps.
+9. **Full screen:** the shared player moves from the post into the layer on top (`reel.open`, `film`, `controls`) and back again, so it goes on where it was.
+10. **Loading ahead** (`soon`): pictures of the next posts one after another, at most four at a time, nearest first. Only when those are there and nothing has scrolled for a second: pictures of the first stories, then messages, then the own profile. `engine.hint` touches the hidden button and cancels (pointerdown, then pointercancel); Instagram's own links then load their data without opening. Messages again when the unread number changes, at most once a minute.
+11. **Last tab** (`first`): the tab is kept in `nx-tab`. Opened anew at the plain address, Instagram's home page loads first and its own button then opens the tab, so Home is one step back and all tabs open without loading the page. Loading `/direct/inbox/` directly would be the wrong way: there is no button bar, every other tab would need a new page. Not after a reload, not for links to posts or profiles. A chat counts as Messages. Notifications are left out, because opening them marks them as seen. The button and the way back were checked on the real page (27 December 2026), the whole thing only on the copy.
+
+Icons and design are our own, not copied from Instagram.
+
+## What it can do
+
+- **Home:** For you, Following, Favorites; stories; + for a new post or story; pull down to refresh; videos start by themselves; the next 20 posts are loaded ahead; the button bar hides while scrolling down and comes back after 60 points of scrolling up
+- **Posts:** like, list of likes, comment, repost, send, save, tagged people, hashtags, menu
+- **Comments:** sort, like, reply, show replies; drag down to close
+- **Videos:** full screen with a tap, then a tap pauses; line to jump, sound, heart with two taps; pauses behind the comments and goes on where it stopped
+- **Stories:** reply, like, send, links, mentions, shared posts, menu, highlights; tapping the name opens the profile
+- **Profiles:** posts, reposts, tagged, saved; links; story behind the picture; follow menu; follower lists with search and buttons
+- **Search, notifications, messages:** all message types, reactions (hold or double tap), reply, unsend, pinned messages, voice messages, single reels without the endless player, search for anyone, chat info
+
+**Still opens the old page:** the steps after choosing a photo for a post or story, settings, archive, hashtag pages, message requests, new group chats, view-once photos.
+**Not in the app:** Reels tab, "Similar accounts", translation of comments.
+
+## Versions
+
+| Version | What changed |
+| --- | --- |
+| 0.3.0 | All screens in the new design; fix for stories that got stuck when tapping very fast |
+| 0.4.0 | Message reactions; story name opens the profile |
+| 0.5.0 | Chats rebuilt: every message type, live updates, single reels, sharp previews, send button |
+| 0.6.0 | Every button of Instagram compared and added: feed switch, repost, likes, story replies, profile tabs, follow buttons, pinned messages, comment sorting |
+| 0.6.1 | Button bar stays in place while Safari's app banner shows |
+| 0.6.2 | Double tap works on every message; the banner is kept out of view; own pull to refresh |
+| 0.6.3 | Shadow of the button bar no longer cut off; the bar fades instead of sliding |
+| 0.6.4 | Refresh ring rebuilt: the page moves down with the finger and the ring stays in the gap |
+| 0.6.5 | Hearts work in group chats; screens scroll inside the page, so the button bar and the lower edge stay still and the banner leaves at once; text field and header stay in place with the keyboard open; no more dark stuck screen after "Unsend"; comments close by dragging down |
+| 0.6.6 | A tap on a video opens it in full screen, the next tap pauses; the banner jumps away in one go; swiping back closes a reel or full screen instead of leaving the chat; chats open without reloading the page |
+| 0.7.0 | Loads ahead: next posts in order of distance, then stories, messages and the own profile. Safari's "Open in the Instagram app" popup no longer appears: every address ends in `#weblink`. Watched stories keep their seen ring, also after tapping fast or closing at once |
+| 0.7.1 | Safari's address bar gets small with the first swipe and stays small; comments of posts further down have their list and text field again; the text field stays above the keyboard when it goes away and comes back; no scroll bars, they were cut off by the headers |
+| 0.7.2 | Notifications: older ones load while scrolling down; "Follow back" only for people who aren't followed yet, and it works; pictures of posts are back; a tap on a login alert opens it; own heading for new ones |
+| 0.7.3 | The address bar stays small after the very first swipe, also when the next swipes follow quickly; short lists like Messages make it small too; no jump any more when the feed reaches its top |
+| 0.7.4 | Like, save, repost, comment, send, list of likes and menu wait until Instagram has built the post in the hidden page; on posts by two accounts each name opens its own profile, "and 2 others" opens a list |
+| 0.7.5 | After unfollowing, the button changes at once instead of after a reload, and is the same on the profile, in lists and in notifications |
+| 0.7.6 | Going back from a shared reel to the chat no longer leaves Instagram's comments window lying over it, also not its windows for sending or its menu; the like count of a shared reel no longer reposts it; comments of a shared reel end above the text field |
+| 0.7.7 | Clearing recent searches really deletes them: own question, and the list only empties once Instagram has confirmed; ✕ removes a single one; searching for the same word again no longer spins forever |
+| 0.7.8 | Opening a shared reel again no longer hangs for 8 seconds: Instagram's comments window now really closes (0.7.6 only hid it at best); a reel or post opens at its top, with the name visible; the page can't be scrolled into an empty screen any more |
+| 0.7.9 | The tap that ends a story or highlight no longer also opens the post underneath; the tap to the next picture no longer opens a name, link or post that appears under the finger there |
+| 0.7.10 | Recent searches are there as soon as the search opens (the last known list, then refreshed) and no longer wait for a second tap; a loading circle instead of "Find people" while they load |
+| 0.7.12 | Opened anew, the app goes back to the tab that was open last (Home, Search, Messages or the own profile). 0.7.11 was never released |
+| 0.7.13 | Opening the comments no longer makes a video look as if it started again: it plays on behind them. Behind other windows it stops, but keeps its last frame instead of going back to its cover |
+| 0.7.14 | A video pauses while comments are open instead of playing on. It stops there, keeps its last frame and goes on from exactly that spot |
+| 0.7.15 | Replies, Reply and Like work on long comments too, and on comments without words; the same words twice no longer reach the wrong comment |
+| 0.7.16 | No jump any more while Safari's bar shrinks, and the feed shows behind the small bar right away. The button bar at the bottom comes back only after scrolling up a bit further |
+| 0.7.17 | Swiping on right after closing the comments no longer moves the whole page and makes Safari's bar large; the comments follow the finger more smoothly; ✕ slides them out instead of making them vanish |
+| 0.7.18 | Messages in a chat no longer turn into "No longer available" when Instagram sends them again without their content; what is already known stays, quotes too |
+| 0.7.19 | "Followed by ..." on other people's profiles: more forms of the data are read, a later copy without it no longer removes it, and otherwise the line of the hidden page is shown |
+| 0.7.20 | Chats can be tapped quickly: a second tap no longer opens what appears under the finger, going out and into the next chat no longer reloads the page, a reel can be left before it has opened, ⋯ no longer shows the old page, menus no longer vanish by themselves |
+| 0.7.21 | A reel from a chat that loads slowly no longer reloads the page; it is waited for up to 15 seconds, and going back still works meanwhile |
+| 0.7.22 | New name: No More Reels (before: Insta New UI). The file is now `no-more-reels.user.js`, the old one has to be deleted. Settings stay, they are kept under `nx-…` for instagram.com, not under the name |
+
+## Learned the hard way
+
+**Safari on the iPhone**
+- The "Open in the Instagram app" popup belongs to Safari and appears because the Instagram app claims all addresses of instagram.com. Its public list (`instagram.com/.well-known/apple-app-site-association`) leaves out addresses that end in `#weblink`. So every address gets that ending (section 0 of the code), and Safari has no reason to show it. Safari looks again whenever the address is set. On a page loaded without the ending the popup comes about 60 ms after loading, and an ending set before that is ignored, so it is set a few more times. If the popup ever comes back, look at that list first.
+- Should the popup show all the same, it pushes everything fixed down by 49 points. The page therefore rests one pixel below its top. While it shows, Safari counts from the popup's upper edge: `scrollTo(0, 1)` moves it by a single point, so it crept away over ten seconds. `scrollTo(0, 50)` sent it off in one go. That jump was taken out in 0.7.3: it also ran whenever the page reached 0 without a popup, and moved the feed.
+- Everything fixed is cut off at the lower edge of the visible area, 12 points below the button bar. Shadows and movements must stay within that.
+- Below the fixed area, behind Safari's own buttons, the normal page shows through. So the page needs content or the right color down there, never something fixed.
+- `position: fixed` and the address bar: the bar uses `100dvh`.
+- The address bar only gets small when a finger scrolls a page that is much longer than the screen. No script can do it, not even during a tap, and 130 points of page are too few, 200 are enough. Once small it stays small: scrolling in a box, a new address in the same page, and the keyboard don't change it. Loading a page (also pull to refresh) and tapping the bar make it large again. Measured with `tests/ios/bar.py`.
+- A page that still rolls after a swipe can't be stopped by a script: `scrollTo` is overruled, and the next finger moves the page again (and makes the address bar large), even with another scroll box on top. `overflow: hidden` on `html` helps: it rolls on, but the next finger gets the box. It takes effect after about a tenth of a second. The next finger has to be kept from Safari from its `touchstart` on (`preventDefault`), or a swipe up makes the bar large again.
+- `position: sticky` fills the screen only down to Safari's small bar, like `fixed`; the edge beside the bar stays empty. An absolute box fills it. Changing from one to the other can leave the text blank for a moment: up to 0.13 seconds while the list moves, 0 to 0.05 at rest (simulator). It happens when a script moves the page a long way (`scrollTo(0, 1)`): the pieces already painted are thrown away and drawn anew. Moving the page and changing the box one after the other, or giving every post a layer of its own, didn't help or made it worse (25 films, `tests/ios`).
+- What the phone shows is ahead of `scrollY`: about 25 ms, on a fast swipe 58 points. Whoever takes over a moving page has to add that, otherwise the picture jumps back (0.7.3 to 0.7.14).
+- In Claude's own browser with its window hidden, the real page stands still between two screens, because it waits for `requestAnimationFrame`. Replace that with a `setTimeout` in the tab, or chats never open there.
+- `requestAnimationFrame`, scroll events and `innerHeight` keep running while the page rolls, but the page's own speed can't be read well from them. `win.steps` averages the last 80 ms.
+- When the keyboard goes away and comes back, `getBoundingClientRect` counts from the visible part, but fixed things still hang on the page. The difference is where a fixed thing with `top: 0` is measured (`#tall`).
+- A text field with letters under 16px makes Safari zoom in.
+- The keyboard makes `visualViewport` smaller, and for a moment `innerHeight` too, and Safari may push the whole page up (seen in the simulator: `tests/ios/film.py` writes down every step).
+- In Low Power Mode videos only start after a tap. The first tap anywhere unlocks them.
+- A stopped video in a post is only visible with the class `held` or `still`, otherwise its cover shows. Until 0.7.12 opening the comments stopped it and showed the cover, which looked like a restart; its position was never lost, neither in Chrome nor in Safari in the simulator (27 December 2026). On the real page, comments of a feed post only change the address to `/p/…/comments/` and back: no reload, no new feed data.
+- Whatever lies on top without being able to scroll passes a swipe on to the page underneath, which then moves up to its end (91 points), and at its end Safari makes the bar large. Until 0.7.16 the comments' dark layer stayed for up to 0.4 seconds after they had left the screen, unseen (seen in a recording, 27 December 2026). Now a layer that leaves takes no touches (`shutDown`), and what can't scroll stops the swipe (`stuck`). A tap in that moment is kept and done as soon as they are gone (`late`).
+- Something that changes with every step of a finger belongs on the element itself, not as a CSS variable on `html`: from there it is passed on to every element of the old page. Likewise nothing should be measured at every step.
+- After a CSS `rotate` a `transform: translate` moves in a circle. Turn only the inner picture.
+
+**Instagram's page**
+- Posts can arrive before the address changes. The chosen feed is therefore remembered when it is tapped.
+- It asks only once for each feed, tab and comment order. Whatever has been loaded must be kept.
+- The first picture of a story opened from a profile has no number in its address.
+- Its emoji row only opens for a message that is on screen in the hidden list. That's why hearts on older messages failed until 0.6.2.
+- Every row in the list of chats carries the chat's number too (`threadKeyForSelection`). Finding it by its title failed for some groups and reloaded the whole page.
+- Its message list is upside down and only keeps the 3 to 8 messages that are on screen. In groups there are more parts per message (name, picture, "replied to"), so counting neighbours went wrong there.
+- The page of a chat is itself `position: fixed`. Moving the page around it doesn't move the text field.
+- Its windows (like "Unsend message?") lie in the normal page below everything else. On the real page the button was at 1197 of 754 points. They need `position: fixed` to be seen.
+- Its small menus close with a tap beside them. An extra Escape also closes the story behind them.
+- It reports a story as watched only once a picture has stayed for about 0.8 seconds, and reports at most about once a second (seen on the real page). Whoever taps fast and closes at once was never counted. So after closing, the old viewer stays open unseen until the last picture is reported (at most 2.6 s, a tap ends it), and the script keeps its own list of watched stories for two days.
+- After a jump in the hidden feed it needs 0.4 to 0.8 seconds, sometimes more than 1.3, to build the posts there (measured on the real page, 27 December 2026). Until 0.7.3 the search moved on after 0.07 seconds and ran past 4 of 12 posts: "That didn't go through". Now it waits, and the posts it sees tell how far to go (`engine.reveal`, `engine.ready`). A post and its buttons always came together there, and a like changes the label within 10 ms.
+- The follow button only changes once the server has answered: about 0.8 s after "Unfollow" or "Follow" (seen on the real page). Reading it once right after the menu closed was too early.
+- After a repost there are two buttons with the repost sign: the real one in the row, and a bubble on the picture.
+- The comments of a reel in a chat are two dialogs in one another, outside the hidden page, without a close button. Escape, a tap on the hidden page and a tap on the window's dark area sent to its element all do nothing (each tried on its own on the real page, 27 December 2026; 0.7.6 relied on Escape because an earlier tap had closed the window with a delay). What works is the page's own `onClose`, found through React (`closers`), in 0.2 to 0.9 seconds. Try each way on a fresh page before trusting it.
+- If the player is closed while its comments are still open, the window stays for good: nothing closes it any more, and windows opened later can't be closed either until the page is loaded again. So the comments are closed first. A window that doesn't go is taken away (`data-nx-dead`) and never tried again.
+- Instagram's windows are as tall as the screen and lie in the flow of `body`. A leftover one made our page a screen longer, and it could be scrolled into nothing. So they are all `position: fixed`.
+- In the player of a reel from a chat the like count is plain text, there is no list of likes. The next bare number that is a button belongs to the reposts, and pressing it reposts the reel at once.
+- Taps on the new interface must not reach the old page, or it closes its windows.
+
+- It cuts long comments off after about 120 letters, with "... more" behind them (seen on the real page, 27 December 2026). Until 0.7.14 comments were found by their full text, so "Show replies", Reply and Like failed on every long one. The number is in the framework's notes on each button (`commentFragment.pk`, `parentCommentQueryRef.pk`).
+
+- Its links load their data on pointerdown and only the code on hover (seen on the real page, 27 December 2026). When the page is then opened it asks again, so what was loaded early is shown at once and refreshed after about half a second.
+- Opening notifications sends no separate "seen" request, so loading them early might already mark them as seen. That's why they are left out. Search would load 670 KB of suggested posts, so it is left out too.
+- When the messages open, it loads the first chats itself.
+- Notifications come in parts (`next_max_id`, `is_last_page`). Only the first part has headings (`partition`), and those count only `old_stories`, not `new_stories`. The next part is loaded when the end of the list gets on screen, and suggested people lie below it, so jumping to the end of the page skips it.
+- `inline_follow` in a notification only holds number and name. Whether somebody is followed is in `users[].friendship_status`. The picture of a post is `media[].image.url`.
+- In a notification only the picture (or the name) is a button, the row itself is not (`data-pressable-container`). "Following" there unfollows without asking.
+- The website gets fewer kinds of notifications than Instagram's app (compared side by side). Our app shows everything the website receives. Poll results and "accepted your follow request" were never seen in the website's data.
+
+- Recent searches (seen on the real page, 27 December 2026): "Clear all" opens a window "Clear search history?", a tap beside it closes it without deleting. The answers are `xig_clear_search_history` and, for a single ✕, `xdt_fbsearch_hide_search_entities`, each with `success`. The buttons only exist while Instagram's field is empty.
+- The recent searches only load once its search field has been tapped. That field comes about 0.24 s after the address changes. Before that the only `input`s on the page are three hidden ones for choosing photos (seen on the real page, 27 December 2026). Until 0.7.9 the app took the first `input` after 0.1 s, so it tapped one of those and the list never loaded. `engine.type` now looks only for text and search fields and repeats the tap until the address is `/explore/search/`.
+- It asks for each search word only once. Searched again, no request goes out and no data comes in; then the results are read from the hidden page (`engine.hits`).
+
+**Our own code**
+- The list of chats sends the newest messages of every chat too, but for anything except text only the kind (`content: {__typename}`), nothing of what is in it. The whole content only comes with the chat itself (seen on the real page, 27 December 2026).
+- The same message arrives several times, and a later copy can be emptier than the first. Until 0.7.17 the last copy always won, so whole messages became "No longer available" (seen on the phone, 27 December 2026). Now an empty copy never replaces known content (`hollow`), and "No longer available" only shows when Instagram explicitly sends `xma: null`.
+- Never show something as done just because Instagram's window has closed: it also closes when nothing happened. Until 0.7.6 the list of recent searches was emptied that way. Wait for Instagram's answer.
+- Two functions or CSS classes with the same name broke things twice (all likes; the refresh icon). Check for clashes after adding something.
+- What closes or changes on `pointerup` is gone before the click of the same tap arrives, and that click then hits whatever lies underneath. `swallow` drops it (0.7.9). A mouse click in a test doesn't show this, only `touchscreen.tap` does: a mouse click needs the same target for press and release.
+- **Fast taps in chats** (0.7.20). The old page is slower than the finger: a chat needs about 0.6 s until its messages are there (address at once, then empty), and after going back it still holds the old chat for about 0.7 s (seen on the real page, 27 December 2026). So everything that presses something in a chat first waits for `engine.chatThere`, and `engine.thread` waits for the row instead of loading the page. "Not there yet" is never a reason to load the page or show the old one.
+- Everything that presses buttons in the old chat goes through `engine.alone`, one job after the other. Whoever wants Instagram's windows unseen counts `hushed` up and down; a plain on/off was switched off by the job before.
+- Steps back go through `goBack`: a second tap before the first has worked is no second step, a step of our own that is still being taken out (`steps.skip`) goes first, and a heart that is on its way gets up to 1.2 s.
+- `shift` and `tapped` in `initReact`: a second tap at the same spot within 0.4 s after the screen has changed doesn't count, nor does a tap on a chat or on a reel from it within 0.25 s after it appeared. The back button always works.
+- Never close "the sheet" after a wait, only the one that was opened (`wanted` in `lend`): by then it can be another one.
+- Test old messages and scrolled positions too, not only the newest ones.
+
+## Open points
+
+- Quick taps in chats (0.7.20) were tested with `tests/fast.py` on the made-up Instagram in Chrome, and as a copy of the steps on the real page (27 December 2026), not with the whole app there. Seen there: a second click on a row 60 ms later adds no second step to the history; going back out of a reel, also 0.1 s after tapping it, takes its player away by itself; a heart is through as soon as the emoji row has closed (about 10 ms), leaving the chat right then doesn't lose it; a reel's player first shows only its closing button (0.3 s), the reel comes at 0.8 s. `tests/ios/fast.py` does the same in Safari but has never run. Safari may treat several steps back in a row differently from Chrome; `goBack` is built so that there is only ever one at a time.
+- Random tapping (`fast.py wild`) still sometimes ends with "The emoji row didn't open" on a slow page, when a chat is left and opened again while hearts are waiting. The heart is then taken back on screen, so nothing wrong is shown.
+- "Followed by ..." (0.7.19): the cause was seen on the real page (27 December 2026). A profile's data has `mutual_followers_count`, `profile_context_facepile_users` with only a picture and a number, and `profile_context_links_with_user_ids` with the names. Until 0.7.18 the app looked for the names in the first list, where there are none. The reading and wording of 0.7.19 were run there as a copy of their steps and gave the same line as Instagram's own, not with the whole app; a profile with several mutual followers was not seen. The page's own line links to `/name/followers/mutualOnly`. On private profiles its links for followers and following have the address `#`.
+- 0.7.18 itself was only run on the copy, not on the real page or an iPhone.
+- Closing the comments (0.7.17) was checked in Chrome and in Safari in the simulator on the made-up Instagram, not on the real page: no browser was connected. That the comments follow the finger more smoothly on the real page is expected, not measured.
+- Finding comments by number (0.7.15) was checked on the real page as a copy of its steps (15 comments, replies opened, one long comment liked and unliked), not with the whole app. Comments of a reel from a chat were only tested on the copy, by their text.
+- The search for posts (0.7.4) was checked on the real page as a copy of its steps, with a real like and save, not with the whole app. The names on shared posts were only tested on the copy of Instagram.
+- Loading ahead works in Safari in the simulator, but only with the made-up Instagram. That Instagram's own buttons also react to the early touch in Safari on the iPhone is not tested; if they don't, everything opens as before. Pictures of stories are only loaded early if Instagram sent them along, which could not be checked.
+- Nothing can be run on a real iPhone during development. New versions are checked on a copy of Instagram in Chrome, what only Safari can show in the iPhone simulator (`tests/ios`), and important buttons on the real website. Screen recordings from the phone found most of the remaining bugs.
+- Notifications in several parts and "Follow back" were only tested on the copy.
+- A story reply has never been sent for real.
+- The sticker button in a real chat is untested.
+- Following or removing someone from a list was only tested on the copy.
+- After loading, the address bar is large until the first swipe. Chats can't make it small. A second swipe within about a tenth of a second after the first may still make it large again (0.7 seconds is the quickest the simulator can do). Pulling to refresh loads the page, so it starts large too.
+- The thin edge beside Safari's small bar is filled now, except after a second swipe that comes while the feed still rolls from the first: then it shows only the background until everything rests. That is preferred to a bar that grows and shrinks.
+- When the feed rests after the first swipe, the screen can be partly blank for 1 to 3 frames in the simulator.
+- That the app popup is gone was seen in the simulator with a stand-in app, not yet on the real iPhone with the real Instagram app.
+- The keyboard and Safari's lower bar are only imitated in the Chrome tests; the simulator has the real ones.
+
+- In the recording of the search bug Instagram's window closed about 0.3 s after it opened, while the keyboard was going away. Why is unknown (touches aren't visible there). 0.7.7 no longer needs that window to be tapped, but this wasn't tried on an iPhone. Recent hashtags aren't listed in our app; "Clear all" deletes them too.
+
+
+## Testing
+
+The folder `tests` in the repo has the made-up Instagram and all test scripts, with a list of what each one does.
