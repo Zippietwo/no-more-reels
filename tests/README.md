@@ -29,6 +29,7 @@ Needs Python with `playwright` and `Pillow`, and Chrome at `/usr/bin/google-chro
 | `liked.py [other script]` | Likes on your messages in the list of chats: preview, time, order, unread mark, live and after loading, read again. With a second script file: the same for that one, to compare |
 | `number.py [other script]` | The number on the Messages button while Instagram's own bar is missing: read, new, back on the home screen. With a second script file: the same for that one, to compare |
 | `home.py [part of a name] [0/4] [other script]` | Back to Home from chats, reels, photos and profiles, tapping and swiping, also on a page loaded anew in a chat: is the feed there, does the hidden page come along, do more posts come. Also when the first posts come late or fail, and after random tapping. All of it takes about an hour, so pick a part or run quarters side by side (`0/4` to `3/4`). With a second script file: the same for that one, to compare |
+| `several.py [other script] [picture.png]` | Several new messages in one chat count one by one, on the Messages button and in the list. With a second script file: the same for that one, to compare |
 | `under.py` | Lower edge of a chat, loading older messages |
 | `keys.py` | Text field, header and held messages with the keyboard open (imitated), the "Unsend" question |
 | `sheet.py` | Comments: dragging down to close, pictures at the name, end of the list |
