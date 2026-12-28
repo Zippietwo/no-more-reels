@@ -8,7 +8,7 @@ Needs Python with `playwright` and `Pillow`, and Chrome at `/usr/bin/google-chro
 
 | File | What it checks |
 | --- | --- |
-| `mock.py` → `mock2.py` → `mock3.py` → `mock4.py` → `mock5.py` | The fake Instagram. Each one adds to the one before: feed and stories, search and lists, chats, everything from 0.6, a group chat |
+| `mock.py` → `mock2.py` → `mock3.py` → `mock4.py` → `mock5.py` → `mock6.py` | The fake Instagram. Each one adds to the one before: feed and stories, search and lists, chats, everything from 0.6, a group chat, a Home whose first posts can come late or fail |
 | `crawl.py [screen …]` | Taps every kind of button on every screen and lists the ones that do nothing, are covered or tiny |
 | `nxtest.py` | Basics: feed, likes, comments, profile, story, tabs |
 | `nxtest3.py` | Video autoplay, preloading, Low Power Mode |
@@ -28,6 +28,7 @@ Needs Python with `playwright` and `Pillow`, and Chrome at `/usr/bin/google-chro
 | `hollow.py [other script]` | Messages and quotes keep their content when Instagram sends them again without it. With a second script file: the same for that one, to compare |
 | `liked.py [other script]` | Likes on your messages in the list of chats: preview, time, order, unread mark, live and after loading, read again. With a second script file: the same for that one, to compare |
 | `number.py [other script]` | The number on the Messages button while Instagram's own bar is missing: read, new, back on the home screen. With a second script file: the same for that one, to compare |
+| `home.py [part of a name] [0/4] [other script]` | Back to Home from chats, reels, photos and profiles, tapping and swiping, also on a page loaded anew in a chat: is the feed there, does the hidden page come along, do more posts come. Also when the first posts come late or fail, and after random tapping. All of it takes about an hour, so pick a part or run quarters side by side (`0/4` to `3/4`). With a second script file: the same for that one, to compare |
 | `under.py` | Lower edge of a chat, loading older messages |
 | `keys.py` | Text field, header and held messages with the keyboard open (imitated), the "Unsend" question |
 | `sheet.py` | Comments: dragging down to close, pictures at the name, end of the list |
@@ -68,6 +69,7 @@ The scripts above use Chrome. The folder `ios` does the same with **Safari on Ap
 | `ios/sound.py` | The same as `sound.py` in Safari, which allows sound only after a touch: do the videos go on playing when it comes |
 | `ios/calm.py` | The same as `calm.py` in Safari: does its bar stay small when the comments are pulled down and the next swipe follows at once. With `old` behind it, first the script of 0.7.16, to compare |
 | `ios/fast.py` | Quick and double taps in a chat in Safari, and several steps back right after one another, at three speeds |
+| `ios/home.py` | Back to Home in Safari: from a page loaded anew in a chat when the first posts fail, and from a chat Safari brings back from its memory after a reel's own page. With `old` behind it, first the script that is in main, to compare |
 | `ios/banner.py` | Safari's "Open in the … app" popup: opening, flinging to the top, every button, going back, reloading |
 | `ios/standin/` | A tiny app that claims instagram.com on the test machine, like the real one does. Without it Safari shows no popup |
 | `ios/bar.py`, `ios/small.py` | What makes Safari's address bar small; does it stay small everywhere, with quick swipes, at the top, with the keyboard in chats and comments. Names behind the script pick parts of it, e.g. `small.py quick top` |

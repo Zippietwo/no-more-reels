@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No More Reels
 // @description  A new interface on top of Instagram's website. The old page runs hidden underneath as the engine.
-// @version      0.7.30
+// @version      0.7.31
 // @match        https://www.instagram.com/*
 // @run-at       document-start
 // @inject-into  auto
@@ -1538,13 +1538,14 @@
     // Routes: which screen belongs to which address
     // ==================================================================
     const FIXED = /^(explore|direct|reels|reel|p|stories|accounts|notifications|about|legal|web|developer|your_activity|archive|create|emails|session|challenge)$/;
-    let trail = [location.pathname], popped = false;       // the way back, to know how far away a page is
+    const born = location.pathname;                          // where this page was loaded
+    let trail = [born], popped = false;       // the way back, to know how far away a page is
     // Things that open on top of a page without an address of their own (a video in full screen, a reel from a chat) get a step in the
     // history, so that swiping back closes them and doesn't leave the page. The old page never hears of these steps.
     // They have to be added during the tap: Safari jumps over steps that a page adds on its own.
     const steps = {
-      list: [], skip: 0,
-      add(undo) { history.pushState({ ...(history.state || {}), nx: 1 }, '', location.href); this.list.push(undo); },
+      list: [], skip: 0, at: '',
+      add(undo) { this.at = location.pathname; history.pushState({ ...(history.state || {}), nx: 1 }, '', location.href); this.list.push(undo); },
       drop() { this.list.pop(); if (history.state && history.state.nx) { this.skip++; history.back(); } },     // closed in another way: take its step out again
       back() { const undo = this.list[this.list.length - 1]; if (undo) { this.drop(); undo(); } return !!undo; }
     };
@@ -1562,6 +1563,9 @@
     let looked = () => {};                                   // looks whether the address has changed
     addEventListener('popstate', e => {
       if (steps.skip) { steps.skip--; e.stopImmediatePropagation(); return; }
+      // Another address: that was a real step and not one of ours, which stay where they are. One of them is left over when Safari brings back a chat
+      // that was left for a page of its own. Until 0.7.30 the old page then didn't hear of the step and stayed in the chat
+      if (steps.list.length && steps.at !== location.pathname) steps.list.length = 0;
       if (steps.list.length) { e.stopImmediatePropagation(); steps.list.pop()(); return; }
       popped = true; setTimeout(() => looked(), 0);
       if (e.state && e.state.nx) setTimeout(() => { if (history.state && history.state.nx) { steps.skip++; history.back(); } }, 0);   // a leftover step
@@ -3618,10 +3622,19 @@
           const box = view === 'people' ? db.lists.get(location.pathname) : null, size = () => box ? box.list.length : db.threads.size, had = size();
           if (box ? box.more : db.threads.size > 9 && had !== inbox.tried) { if (!box) inbox.tried = had; engine.pull(() => size() > had || (box && !box.more), false, box); }
         } } }, 250);
-      // Safety net: if nothing arrives, show the old page instead of an empty screen
+      // Safety net for a Home without posts. A page that was loaded in a chat has none with it: the old page asks for them once Home opens, and only
+      // once. If that fails, the page is loaded anew, which brings them along. If there are none even then, the old page is shown (perhaps you are signed out)
+      let bare = 0, gave = false;
+      setInterval(() => {
+        const none = isHome() && !kindNow() && !db.feed.length;
+        if (gave && !(none && forced)) { gave = false; if (forced === '/') { forced = ''; paint(); } }      // they came after all, or you went back to the new view
+        if (!none || gave || forced || first.want || document.hidden || !navigator.onLine) { bare = 0; return; }
+        if (!bare) bare = Date.now();
+        const long = Date.now() - bare;
+        if (born !== '/') { if (long > 7000 && !engine.find().querySelector('input[type="password"]')) { bare = 0; loadPage('/'); } }
+        else if (long > 14000 && !db.ended) { gave = true; forced = '/'; paint(); toast("New view couldn't load the feed, showing the old page"); }
+      }, 500);
       await sleep(3000); readEmbedded();
-      await sleep(11000);
-      if (isHome() && !kindNow() && !db.feed.length && !db.ended) { forced = '/'; paint(); toast("New view couldn't load the feed, showing the old page"); }
     }
     boot();
     window.__nxTest = { db, engine, act, paint, route };
@@ -3635,7 +3648,7 @@
   addEventListener('load', () => setTimeout(() => { early.disconnect(); if (document.head) early.observe(document.head, { childList: true }); }, 1000));
 
   // Instagram only runs scripts that carry its page's own key, so the interface is added with that key
-  const VERSION = '0.7.28';
+  const VERSION = '0.7.31';
   let tries = 0;
   function putInside() {
     if (document.documentElement && document.documentElement.dataset.nx) return true;

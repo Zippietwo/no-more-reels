@@ -1,6 +1,6 @@
 # No More Reels: project notes
 
-State: version 0.7.30, 28 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
+State: version 0.7.31, 28 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
 
 ## What it is
 
@@ -92,6 +92,7 @@ Icons and design are our own, not copied from Instagram.
 | 0.7.28 | Tapping a chat twice no longer makes Safari zoom in, and no longer opens a reel or photo in the chat while the phone is busy |
 | 0.7.29 | Tapping back or a button of the bar twice no longer makes Safari zoom in either |
 | 0.7.30 | The number on the Messages button goes down as soon as a chat has been read, and up with new messages, instead of staying the same until you leave the messages |
+| 0.7.31 | Home no longer stays empty when its posts didn't arrive after a chat: after 7 seconds it loads itself anew. After a reel that had to open as a page of its own, the hidden page goes along again when you leave the chat |
 
 ## Learned the hard way
 
@@ -157,6 +158,8 @@ Icons and design are our own, not copied from Instagram.
 - Reading a chat comes back live as `SlideUQPPMarkRead` (`read_timestamp_ms`), not as a read receipt, plus the answer `xig_direct_item_seen_mutation_with_slide_messaging_response`, which doesn't name the chat.
 
 **Our own code**
+- **Home without posts** (0.7.31). Only a page loaded at `/` brings posts along. One loaded in a chat (Safari had thrown the tab away, or a reel had to open by its address and you went back) gets them once Home opens. If that failed, nothing asked again: `ahead` only loads more once a first part is there, and the net that shows the old page looked just once, 14 seconds after loading, wherever you were then. Now it looks all the time, counts only the time spent on Home, and loads the page anew after 7 seconds if it wasn't loaded at `/` (`born`), so this can't go round in circles. Offline it waits.
+- A step of our own (`steps`) stays at its address. If the address has changed, going back was a real step and the old page must hear of it (`steps.at`). Otherwise a step left over from before swallowed it, and the old page stayed in the chat while ours showed the list.
 - The list of chats sends the newest messages of every chat too, but for anything except text only the kind (`content: {__typename}`), nothing of what is in it. The whole content only comes with the chat itself (seen on the real page, 27 December 2026).
 - The same message arrives several times, and a later copy can be emptier than the first. Until 0.7.17 the last copy always won, so whole messages became "No longer available" (seen on the phone, 27 December 2026). Now an empty copy never replaces known content (`hollow`), and "No longer available" only shows when Instagram explicitly sends `xma: null`.
 - Never show something as done just because Instagram's window has closed: it also closes when nothing happened. Until 0.7.6 the list of recent searches was emptied that way. Wait for Instagram's answer.
@@ -171,6 +174,7 @@ Icons and design are our own, not copied from Instagram.
 
 ## Open points
 
+- Home without posts (0.7.31): both causes were found and fixed on the made-up Instagram in Chrome, with the failure and Safari's kept page imitated (`tests/home.py`). That this is what happened on the phone is likely, not proven. The real page was not reachable; what it shows when that request fails is unknown.
 - Kept sound (0.7.26): checked in Safari in the simulator for the feed, full screen and the very first tap (0.7.23 plus this change). Story videos with sound were only checked in Chrome: in the simulator the story's video had not started when it was measured, and GitHub had no free Mac for the second run (`ios/sound.py`). If Safari refuses the sound there, the story goes on silently.
 - Quick taps in chats (0.7.20) were tested with `tests/fast.py` on the made-up Instagram in Chrome, and as a copy of the steps on the real page (27 December 2026), not with the whole app there. Seen there: a second click on a row 60 ms later adds no second step to the history; going back out of a reel, also 0.1 s after tapping it, takes its player away by itself; a heart is through as soon as the emoji row has closed (about 10 ms), leaving the chat right then doesn't lose it; a reel's player first shows only its closing button (0.3 s), the reel comes at 0.8 s. `tests/ios/fast.py` does the same in Safari in the simulator (0.7.28): steps back in quick succession, photos and reels were fine there. Only Safari zooms in when a chat is tapped twice, and only now and then, so the script does that twelve times over. Safari mostly doesn't tell the page about that second tap, so no `preventDefault` can stop it. It zooms until the thing under the finger is as wide as the screen (at most 1.6 times), so `#cover`, an invisible strip that is that wide already, lies there for 0.45 s after the screen has changed. With it, 14 of 14 double taps on a chat didn't zoom (0.7.28); back and Messages still could, because these buttons are narrow and the screen changes a moment later. There it lies from the tap on (0.7.29). In the simulator none of the 24 double taps on Messages, a chat and back zoomed then. Now and then (twice in all runs, once with 0.7.29) Safari reports the finger but no click at all for a double tap, so nothing happens; the next tap works. Not worked around: making the click ourselves could go back twice if Safari's comes late.
 - Random tapping (`fast.py wild`) still sometimes ends with "The emoji row didn't open" on a slow page, when a chat is left and opened again while hearts are waiting. The heart is then taken back on screen, so nothing wrong is shown.
