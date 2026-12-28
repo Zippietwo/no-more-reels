@@ -1,6 +1,6 @@
 # No More Reels: project notes
 
-State: version 0.7.32, 28 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
+State: version 0.7.33, 28 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
 
 ## What it is
 
@@ -32,6 +32,7 @@ A free userscript for Safari on the iPhone. It hides Instagram's website and dra
 9. **Full screen:** the shared player moves from the post into the layer on top (`reel.open`, `film`, `controls`) and back again, so it goes on where it was.
 10. **Loading ahead** (`soon`): pictures of the next posts one after another, at most four at a time, nearest first. Only when those are there and nothing has scrolled for a second: pictures of the first stories, then messages, then the own profile. `engine.hint` touches the hidden button and cancels (pointerdown, then pointercancel); Instagram's own links then load their data without opening. Messages again when the unread number changes, at most once a minute.
 11. **Last tab** (`first`): the tab is kept in `nx-tab`. Opened anew at the plain address, Instagram's home page loads first and its own button then opens the tab, so Home is one step back and all tabs open without loading the page. Loading `/direct/inbox/` directly would be the wrong way: there is no button bar, every other tab would need a new page. Not after a reload, not for links to posts or profiles. A chat counts as Messages. Notifications are left out, because opening them marks them as seen. The button and the way back were checked on the real page (27 December 2026), the whole thing only on the copy.
+12. **Swiping back** (`side`): Safari's own swipe starts only at the very edge, and a page can't widen that. So ours starts anywhere, except on Home, in stories, on a video's line and in a row of pictures that can still go back itself (the left 44 points always count). It decides after 8 points (1 on a row), then calls `goBack` like the arrow. Sheets close downwards as always. Its `touchmove` listener makes scrolling wait for it, so it is only there on screens that can go back.
 
 Icons and design are our own, not copied from Instagram.
 
@@ -94,6 +95,7 @@ Icons and design are our own, not copied from Instagram.
 | 0.7.30 | The number on the Messages button goes down as soon as a chat has been read, and up with new messages, instead of staying the same until you leave the messages |
 | 0.7.31 | Home no longer stays empty when its posts didn't arrive after a chat: after 7 seconds it loads itself anew. After a reel that had to open as a page of its own, the hidden page goes along again when you leave the chat |
 | 0.7.32 | Several new messages in one chat, like four reels, count one by one: on the Messages button, and as a number at the chat in the list |
+| 0.7.33 | Swiping back starts anywhere on the screen, not only at the edge; the page follows the finger and an arrow shows when to let go |
 
 ## Learned the hard way
 

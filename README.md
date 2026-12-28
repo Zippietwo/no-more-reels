@@ -25,6 +25,7 @@ The real website keeps running, hidden behind the new interface.
 
 New: home, stories, highlights, posts, profiles, followers and following, comments with replies, search, notifications, messages.
 
+- **Going back:** swipe to the right from anywhere on the screen, not only from the edge. The page follows your finger; let go once the arrow is blue, or just swipe quickly. In a post with several pictures the swipe first goes to the picture before, unless you start at the left edge. On Home only Safari's own swipe from the edge goes back.
 - **Start:** opens on the tab you used last: Home, Search, Messages or your profile.
 - **Home:** tap the title to switch between For you, Following and Favorites. `+` creates a post or story.
 - **Posts:** like, comment, repost, send, save, see who liked it, see who is tagged, tap hashtags and mentions. On a post by several accounts each name opens its own profile. `⋯` opens Instagram's own menu.
