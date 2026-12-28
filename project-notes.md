@@ -1,6 +1,6 @@
 # No More Reels: project notes
 
-State: version 0.7.33, 28 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
+State: version 0.7.34, 28 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
 
 ## What it is
 
@@ -96,6 +96,7 @@ Icons and design are our own, not copied from Instagram.
 | 0.7.31 | Home no longer stays empty when its posts didn't arrive after a chat: after 7 seconds it loads itself anew. After a reel that had to open as a page of its own, the hidden page goes along again when you leave the chat |
 | 0.7.32 | Several new messages in one chat, like four reels, count one by one: on the Messages button, and as a number at the chat in the list |
 | 0.7.33 | Swiping back starts anywhere on the screen, not only at the edge; the page follows the finger and an arrow shows when to let go |
+| 0.7.34 | A like on one of your messages is also recognised in the first, shorter copy of the list that Instagram sends |
 
 ## Learned the hard way
 
@@ -157,6 +158,7 @@ Icons and design are our own, not copied from Instagram.
 - It asks for each search word only once. Searched again, no request goes out and no data comes in; then the results are read from the hidden page (`engine.hits`).
 
 - **Unread chats** (read in the real page's code and data, 27 December 2026). Its rule: `marked_as_unread`, or `last_activity_timestamp_ms` later than my own entry in `slide_read_receipts`. The last message doesn't matter. A like on my message moves that time but is no message: it comes as a log (`SlideMessageAdminText` with `is_reaction_action_log`, wording in `igd_snippet`), in `reactions` of the liked message (`reaction_timestamp_ms`, `log_message_id`), and live as `SlideUQPPCreateReaction` with `reacted_to_message_sender_fbid`. Likes on other people's messages, also on their own, change nothing in my list. Until 0.7.22 the app dropped the log and looked only at the last message, so the button bar showed a 1 and the list nothing.
+- The list of chats comes twice (seen on the real page, 28 December 2026): first with 5 messages per chat, right after with up to 20. In the first copy the contents are only named (`content: {__typename}`), so a like's log has no `is_reaction_action_log`, only `content_type: REACTION_LOG_XMAT` and its wording in `igd_snippet`. The second has the flag but no wording.
 - Instagram's number on the Messages button counts chats, not messages (its page and app alike). Since 0.7.32 ours counts messages (`fresh`): everything from others after my last read time and my own last message. Notes don't count, a like alone counts as one. Chats Instagram counts but we don't know yet count as one each.
 - On the phone page the button bar, and with it the number of unread chats, is missing in the messages. Until 0.7.29 the last number therefore stayed there. `reckon` counts on from it with the chats' own unread marks until the bar is back.
 - Reading a chat comes back live as `SlideUQPPMarkRead` (`read_timestamp_ms`), not as a read receipt, plus the answer `xig_direct_item_seen_mutation_with_slide_messaging_response`, which doesn't name the chat.
@@ -184,8 +186,8 @@ Icons and design are our own, not copied from Instagram.
 - Random tapping (`fast.py wild`) still sometimes ends with "The emoji row didn't open" on a slow page, when a chat is left and opened again while hearts are waiting. The heart is then taken back on screen, so nothing wrong is shown.
 - "Followed by ..." (0.7.19): the cause was seen on the real page (27 December 2026). A profile's data has `mutual_followers_count`, `profile_context_facepile_users` with only a picture and a number, and `profile_context_links_with_user_ids` with the names. Until 0.7.18 the app looked for the names in the first list, where there are none. The reading and wording of 0.7.19 were run there as a copy of their steps and gave the same line as Instagram's own, not with the whole app; a profile with several mutual followers was not seen. The page's own line links to `/name/followers/mutualOnly`. On private profiles its links for followers and following have the address `#`.
 - The list of mutual followers (0.7.24): seen on the real page (27 December 2026) with one mutual follower. The address is `/name/followers/mutualOnly` without a slash at the end, it opens without loading the page and also when loaded directly, the answer has `users` and `next_max_id`, and there is no search field, so ours has none there either. The app itself was only run on the copy; a list in several parts was not seen.
-- Counting messages (0.7.32) was only tested on the made-up Instagram. How many messages of a chat Instagram's phone page sends along with the list is not known; on the computer it asks for 5 and then 20. If all of them are new and there are older ones, a `+` follows the number.
-- The number on the Messages button (0.7.30) was only tested on the made-up Instagram; no browser was connected. How fast Instagram's own number is right again after leaving the messages is unknown, so for 5 seconds an unchanged one doesn't replace ours. Whether it counts muted chats is unknown too.
+- Counting messages (0.7.32) and the number while the bar is missing (0.7.30): the facts were checked on the real phone page (28 December 2026, three unread reels in one chat), the whole app only on the made-up Instagram. There the bar said 1 and Instagram's own list "3 new messages"; the bar was missing in the messages; after reading the chat its number was right again within 0.1 s of going back to Home.
+- Whether Instagram's number counts muted chats is unknown.
 - Likes in the list of chats (0.7.23): on the real page a like came in live and again after loading, and the chat was then opened (27 December 2026). The data had the form the app expects, and a copy of its steps gave the same line order and unread mark as Instagram's own list. The whole app was only run on the made-up Instagram. A like in a group was not seen there live. If the reason for the news is not in the data, the chat is marked as unread but keeps its last message as preview.
 - 0.7.18 itself was only run on the copy, not on the real page or an iPhone.
 - Closing the comments (0.7.17) was checked in Chrome and in Safari in the simulator on the made-up Instagram, not on the real page: no browser was connected. That the comments follow the finger more smoothly on the real page is expected, not measured.

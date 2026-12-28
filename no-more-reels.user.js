@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No More Reels
 // @description  A new interface on top of Instagram's website. The old page runs hidden underneath as the engine.
-// @version      0.7.33
+// @version      0.7.34
 // @match        https://www.instagram.com/*
 // @run-at       document-start
 // @inject-into  auto
@@ -377,7 +377,8 @@
       const t = into || [...db.threads.values()].find(x => x.fbid && (x.fbid === String(m.thread_fbid) || x.key === String(m.thread_fbid)));
       if (!t) return;
       const id = String(m.message_id || m.id), old = t.list.find(x => x.id === id), body = reading(m), q = m.replied_to_message;
-      if ((m.content || {}).is_reaction_action_log) onLike(t, { log: id, msg: '', at: Number(m.timestamp_ms), from: String(m.sender_fbid), e: '', text: m.igd_snippet || body.text });
+      // The list's first copy lacks the flag and has only the type, the next one has the flag but no wording
+      if ((m.content || {}).is_reaction_action_log || /^REACTION_LOG/.test(m.content_type || '')) onLike(t, { log: id, msg: '', at: Number(m.timestamp_ms), from: String(m.sender_fbid), e: '', text: m.igd_snippet || body.text });
       if (body.kind === 'hidden') return;
       if (t.me && String(m.sender_fbid) === t.me) for (const l of m.reactions || []) if (l && l.reaction) onLike(t, { log: String(l.log_message_id || ''), msg: id, at: Number(l.reaction_timestamp_ms) || 0, from: String(l.sender_fbid || ''), e: l.reaction, text: '' });
       const x = { id, at: Number(m.timestamp_ms), from: String(m.sender_fbid), mine: !!t.me && String(m.sender_fbid) === t.me, ...(old && hollow(body) && !hollow(old) ? {} : body), draft: false, quote: old ? old.quote : null };
@@ -3740,7 +3741,7 @@
   addEventListener('load', () => setTimeout(() => { early.disconnect(); if (document.head) early.observe(document.head, { childList: true }); }, 1000));
 
   // Instagram only runs scripts that carry its page's own key, so the interface is added with that key
-  const VERSION = '0.7.33';
+  const VERSION = '0.7.34';
   let tries = 0;
   function putInside() {
     if (document.documentElement && document.documentElement.dataset.nx) return true;
