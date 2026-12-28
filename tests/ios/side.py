@@ -1,0 +1,102 @@
+"""Swiping back from anywhere, in real Safari: started at the very edge (Safari's own swipe) and further inside, always exactly one step.
+python3 side.py UDID WDA"""
+import sys, time, traceback
+from phone import Phone
+
+p = Phone(sys.argv[1], sys.argv[2])
+bad = 0
+I, C = '/direct/inbox/', '/direct/t/70001/'
+LOOK = "const s=[...r.querySelectorAll('section,.look')].filter(e=>/translateX\\([1-9]/.test(e.style.transform)).length;return {path:location.pathname,view:__nxTest.route().view,same:!!window.__here,over:r.getElementById('over').innerHTML.length>0,aside:s,pops:window.__pops,errors:window.__errors}"
+ROW = "r.querySelector('#inbox [data-thread=\"70001\"]')"
+TILE = "r.querySelector('#thread [data-m=x1] .tile')"
+
+
+def ok(name, view, path, pops=None):
+    global bad
+    q = p.js(LOOK)
+    good = q['view'] == view and q['path'] == path and q['same'] and not q['over'] and not q['aside'] and (pops is None or q['pops'] == pops)
+    bad += not good
+    p.say('   ' + ('OK' if good else '!! WRONG'), name, q)
+
+
+def mark():
+    p.js("if(!window.__here){window.__here=1;addEventListener('popstate',()=>window.__pops++,true)}window.__pops=0;return 1")
+
+
+def chat():
+    if p.js('return location.pathname') != C:
+        p.tap(ROW, 2.5)
+    mark()
+
+
+try:
+    p.calibrate()
+    p.open(I, 5)
+    mark()
+    p.say('CHAT, one step each')
+    for x in 1, 8, 16, 24, 40, 100, 200:
+        chat()
+        p.swipe(x, 400, x + 180, 406, 250)
+        time.sleep(1.8)
+        ok(f'started at {x}', 'inbox', I, 1)
+    chat()
+    p.swipe(150, 400, 215, 402, 90)
+    time.sleep(1.5)
+    ok('short and quick', 'inbox', I, 1)
+    chat()
+    p.record('side')
+    p.swipe(120, 400, 300, 420, 1200)
+    time.sleep(1.5)
+    p.cut()
+    ok('slow', 'inbox', I, 1)
+    chat()
+    p.swipe(150, 400, 190, 402, 900)
+    time.sleep(1)
+    ok('too short: stays', 'thread', C, 0)
+    y = p.js("return r.getElementById('thread').scrollTop")
+    p.swipe(200, 300, 230, 600, 300)
+    time.sleep(1.5)
+    z = p.js("return r.getElementById('thread').scrollTop")
+    bad += not z < y - 100
+    p.say('   scrolls up' if z < y - 100 else '   !! does not scroll', y, z)
+    ok('scrolling: stays', 'thread', C, 0)
+    p.say('KEYBOARD OPEN')
+    p.tap("document.querySelector('[data-nx-field] [contenteditable], [data-nx-field] textarea')", 2)
+    p.say('   keyboard', p.keyboard())
+    p.swipe(120, 300, 300, 304, 250)
+    time.sleep(2)
+    ok('back', 'inbox', I, 1)
+    p.shot('after-keyboard')
+    p.say('REEL FROM A CHAT')
+    chat()
+    p.js(f"{TILE}.scrollIntoView({{block:'center'}});return 1")
+    time.sleep(1)
+    p.tap(TILE, 3)
+    p.tap("r.querySelector('#post .slide')", 1.5)
+    p.say('   full screen', p.js("return !!r.querySelector('.look')"))
+    p.swipe(120, 400, 300, 404, 250)
+    time.sleep(1.5)
+    ok('full screen closes', 'post', C)
+    p.swipe(120, 400, 300, 404, 250)
+    time.sleep(2)
+    ok('back in the chat', 'thread', C)
+    p.say('POST OF A PROFILE')
+    p.open('/mara.klein/', 4)
+    p.js('window.__here=0;return 1')
+    mark()
+    for i in 0, 1, 2, 3:
+        p.tap(f"r.querySelectorAll('#profile .grid button')[{i}]", 2)
+        n = p.js("const e=r.querySelector('#post .slides');return e?e.children.length:0")
+        p.js('window.__pops=0;return 1')
+        p.swipe(120, 400, 300, 404, 250)
+        time.sleep(2)
+        ok(f'back from a post with {n} pictures', 'profile', '/mara.klein/', 1)
+        if p.js("return location.pathname!=='/mara.klein/'"):
+            p.js('history.back();return 1')
+            time.sleep(1.5)
+except Exception:
+    bad += 1
+    p.say('!! stopped', traceback.format_exc())
+    p.shot('stopped')
+p.close()
+sys.exit(bool(bad))

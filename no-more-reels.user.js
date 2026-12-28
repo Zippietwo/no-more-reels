@@ -1551,13 +1551,14 @@
     };
     // One step back at a time. A second tap before the first has done anything is no second step, and a step that is still being taken out goes first
     // (two at once can cancel each other). A heart that was just tapped gets its moment: outside the chat it couldn't be pressed any more.
-    async function goBack(n = 1) {
+    async function goBack(n = 1, swiped = false) {
       const from = location.href;
       if (goBack.from === from && Date.now() < goBack.until) return;
       goBack.from = from; goBack.until = Date.now() + 800;
       if (waiting && /^\/direct\/t\//.test(location.pathname)) { goBack.until += 1200; goBack.wait = true; work(1); await Promise.race([reacting, sleep(1200)]); work(-1); goBack.wait = false; }
       for (let i = 0; i < 30 && steps.skip; i++) await sleep(20);
       steps.skip = 0;
+      if (swiped) goBack.until = 0;                          // two swipes in a row are always meant
       if (location.href === from) history.go(-n);
     }
     let looked = () => {};                                   // looks whether the address has changed
@@ -1791,6 +1792,8 @@
       .spots > * { position: absolute; z-index: 2; border-radius: 8px; } .story.lined::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 100px; background: linear-gradient(transparent, rgba(0,0,0,.55)); pointer-events: none; }
       #pull { position: fixed; z-index: 4; left: 50%; top: 50px; width: 28px; height: 28px; margin-left: -14px; opacity: 0; color: var(--dim); pointer-events: none; }
       #pull svg { display: block; width: 28px; height: 28px; transform: rotate(-90deg); fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; } #pull.full { color: var(--text); }
+      #hint { position: fixed; z-index: 60; left: 0; top: 45%; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; opacity: 0; background: var(--card); color: var(--dim); box-shadow: 0 2px 14px rgba(0,0,0,.35); pointer-events: none; }
+      #hint.full { background: var(--accent); color: #fff; } .aside { box-shadow: -1px 0 0 var(--line), -10px 0 30px rgba(0,0,0,.3); pointer-events: none; }
       #pull.turning svg { animation: whirl .8s linear infinite; } @keyframes whirl { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
       #edge { position: fixed; bottom: 0; left: 0; width: 1px; height: 1px; visibility: hidden; }
       .app.first > section { visibility: hidden; } #first { position: fixed; top: 0; left: 0; right: 0; padding: 0 16px; pointer-events: none; } #first h1 { height: 52px; line-height: 52px; } #first .spin { display: block; }
@@ -1811,7 +1814,7 @@
       html[data-nx-mode="new"] body > [data-nx-top]:not([id^="mount_"]) { z-index: 60 !important; position: fixed !important; inset: 0 !important; overflow-y: auto !important; }   /* some windows lie in the flow of the page and would end up below the new interface */
       html[data-nx-mode="new"] [id^="mount_"][data-nx-top] { opacity: 1 !important; z-index: 60 !important; position: fixed !important; }
       html[data-nx-mode="new"][data-nx-tale] [id^="mount_"] { opacity: 1 !important; z-index: 41 !important; }
-      html[data-nx-mode="new"] [data-nx-field] { translate: 0 calc(var(--nx-dy, 0px) + var(--nx-pull, 0px)) !important; }
+      html[data-nx-mode="new"] [data-nx-field] { translate: var(--nx-side, 0px) calc(var(--nx-dy, 0px) + var(--nx-pull, 0px)) !important; }
       html[data-nx-mode="new"] [data-nx-field], html[data-nx-mode="new"] [data-nx-field] * { touch-action: pan-x; }
       html[data-nx-mode="new"] [data-nx-field] :is(textarea, input, [contenteditable="true"]) { font-size: max(16px, 1em) !important; }   /* anything smaller makes Safari zoom in */
       html[data-nx-mode="new"][data-nx-type] body > [data-nx-top]:not([id^="mount_"]) { z-index: 35 !important; }
@@ -1838,13 +1841,13 @@
           <div class="tray" id="tray" hidden></div><div id="feed"></div><div id="tail"></div><div class="pad"></div></section>
         <section id="profile" hidden></section><section id="post" hidden></section><section id="people" hidden></section><section id="notes" hidden></section><section id="inbox" hidden></section><section id="thread" hidden></section>
         <section id="search" hidden><div class="top"><label class="find">${ico.search}<input id="q" type="search" placeholder="Search people and tags" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button data-do="clear" hidden aria-label="Clear">${ico.x}</button></label></div><div id="found"></div><div class="pad"></div></section></div>
-        <div class="app" style="min-height:0;background:none"><div id="first" hidden><h1></h1><i class="spin"></i></div><i class="load" id="load"></i><button class="home2" id="home2" data-do="return" hidden>${ico.back}New view</button><i id="edge"></i><i id="tall"></i><i id="pull"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" pathLength="100" stroke-dasharray="0 100"/></svg></i><i class="dim" id="dim" data-do="unguest" hidden></i><div id="over"></div>
+        <div class="app" style="min-height:0;background:none"><div id="first" hidden><h1></h1><i class="spin"></i></div><i class="load" id="load"></i><button class="home2" id="home2" data-do="return" hidden>${ico.back}New view</button><i id="edge"></i><i id="tall"></i><i id="hint">${ico.back}</i><i id="pull"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" pathLength="100" stroke-dasharray="0 100"/></svg></i><i class="dim" id="dim" data-do="unguest" hidden></i><div id="over"></div>
         <nav class="bar" id="bar"><button data-do="home" aria-label="Home">${ico.home}</button><button data-do="search" aria-label="Search">${ico.search}</button><button data-do="chat" aria-label="Messages">${ico.chat}</button><button data-do="me" aria-label="Profile">${ico.me}</button></nav></div>`;
       document.body.appendChild(host);
       // Taps in here are none of the old page's business. It would take them for taps next to its windows and close them.
       for (const k of ['click', 'dblclick', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend']) host.addEventListener(k, e => e.stopPropagation(), { passive: true });
       $ = s => root.querySelector(s);
-      for (const id of ['home', 'tray', 'feed', 'tail', 'profile', 'post', 'people', 'notes', 'inbox', 'thread', 'search', 'q', 'found', 'over', 'edge', 'tall', 'bar', 'app', 'load', 'first', 'home2', 'dim', 'pull']) el[id] = $('#' + id);
+      for (const id of ['home', 'tray', 'feed', 'tail', 'profile', 'post', 'people', 'notes', 'inbox', 'thread', 'search', 'q', 'found', 'over', 'edge', 'tall', 'bar', 'app', 'load', 'first', 'home2', 'dim', 'pull', 'hint']) el[id] = $('#' + id);
       initReact();
       root.addEventListener('load', e => { const i = e.target; if (i.classList && i.classList.contains('big')) { if (i.naturalWidth > 200) i.classList.add('in'); else i.remove(); } }, true);
       root.addEventListener('error', e => { const i = e.target; if (i.classList && i.classList.contains('big') && i.nodeName === 'IMG') i.remove(); }, true);
@@ -3555,6 +3558,87 @@
         slide(g.parts, 0, 0, true);
         setTimeout(() => { if (!grip) for (const q of g.parts) q.style.transition = q.style.transform = ''; }, 260);
       }
+      // Swiping back. Safari's own swipe only starts at the very edge of the screen and no page can widen that, so this one starts anywhere. Not on
+      // Home, and not where a finger moves something sideways itself: pictures further along in a row, a video's line. At the left edge (44 points) it
+      // always counts. Safari's own still works too: as soon as it takes the finger, it cancels ours.
+      const ENOUGH = 60;                                     // points the finger has to go, less when it is quick
+      let side = null, sided = false;
+      const layer = () => el.over.firstElementChild, plain = () => !layer() || !!el.over.querySelector('.look, .sheet');
+      const canBack = () => engine.on && !engine.lent && !tale.node && !!view && view !== 'classic' && plain() && (view !== 'home' || !!layer()) && !leaving() && history.length > 1;
+      const sideTo = (g, x, soft) => {
+        const way = soft ? 'transform .16s ease-out, opacity .16s, translate .16s ease-out' : 'none';
+        if (g.box) { g.box.classList.add('aside'); g.box.style.transition = way; g.box.style.transform = `translateX(${x}px)`; }
+        if (g.field) { g.field.style.transition = way; g.field.style.setProperty('--nx-side', x + 'px'); }
+        const shown = soft ? 0 : Math.min(1, x / 50);
+        el.hint.style.transition = way; el.hint.style.opacity = shown; el.hint.style.transform = `translateX(${Math.min(x, 70) - 54}px)`;
+        el.hint.classList.toggle('full', !soft && x > ENOUGH);
+      };
+      const sideOff = g => {
+        if (g.box) { g.box.classList.remove('aside'); g.box.style.transition = g.box.style.transform = ''; }
+        if (g.field) { g.field.style.transition = ''; g.field.style.removeProperty('--nx-side'); }
+        el.hint.style.transition = el.hint.style.transform = el.hint.style.opacity = '';
+        if (side === g) side = null;
+      };
+      const sideBack = g => { sideTo(g, 0, true); setTimeout(() => { sideOff(g); if (g.film && g.box.isConnected) dark(true); }, 170); };
+      const sideStart = e => {
+        if (!e.isTrusted || (side && side.done)) return;
+        if (side && side.on) { side.done = true; sideBack(side); return; }      // a second finger
+        side = null;
+        const path = e.composedPath(), v = window.visualViewport, t = e.touches[0];
+        if (e.touches.length !== 1 || !path.includes(host) || !canBack() || (v && v.scale > 1.05)) return;
+        const parts = path.slice(0, path.indexOf(host)).filter(q => q.nodeType === 1);
+        if (parts.some(q => q.classList.contains('line')) || (field() && /^(INPUT|TEXTAREA)$/.test(parts[0].nodeName))) return;
+        const row = parts.find(q => q.scrollWidth > q.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(q).overflowX));
+        if (row && row.scrollLeft > 1 && t.clientX > 44) return;
+        side = { x: t.clientX, y: t.clientY, need: row ? 1 : 8, over: layer(), on: false, far: 0, way: [] };
+      };
+      const sideMove = e => {
+        const g = side;
+        if (!g || g.done || !e.isTrusted || e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - g.x, dy = e.touches[0].clientY - g.y;
+        if (!g.on) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) < g.need) return;
+          if (dx < Math.abs(dy) * 1.2 || !e.cancelable || (grip && grip.on) || (tug && tug.on) || layer() !== g.over) { side = null; return; }
+          g.on = true; grip = own = null; if (tug && !tug.done) tug = null;
+          g.film = !!el.over.querySelector('.look');
+          g.box = g.film ? g.over : g.over ? null : el[view];             // a sheet stays where it is and leaves downwards, as always
+          g.field = !g.over && view === 'thread' ? engine.field : null;
+          if (g.film) dark(false);
+        }
+        if (e.cancelable) e.preventDefault();
+        const x = g.far = Math.max(0, dx);
+        g.way.push([e.timeStamp, x]); while (g.way.length > 2 && e.timeStamp - g.way[0][0] > 90) g.way.shift();
+        sideTo(g, x);
+      };
+      const sideEnd = e => {
+        const g = side;
+        if (!g || g.done || !e.isTrusted) return;
+        if (!g.on) { side = null; return; }
+        g.done = true;
+        const a = g.way[0], z = g.way.at(-1), speed = z[0] > a[0] && e.timeStamp - z[0] < 80 ? (z[1] - a[1]) / (z[0] - a[0]) : 0;   // points per millisecond
+        if (e.type !== 'touchend' || speed < -.2 || !(g.far > ENOUGH || (g.far > 20 && speed > .25))) { sideBack(g); return; }
+        if (writing()) document.activeElement.blur();
+        if (g.over && !g.film) { sideTo(g, 0, true); sideOff(g); const shade = el.over.querySelector('.shade'); if (shade) shade.click(); return; }
+        sideTo(g, innerWidth, true);
+        setTimeout(() => {
+          const from = location.href, many = steps.list.length, end = Date.now() + 2500;
+          goBack(1, true);
+          const wait = () => {
+            if (location.href !== from || steps.list.length !== many) { looked(); sideOff(g); }       // the screen before is drawn first
+            else if (Date.now() < end) setTimeout(wait, 16);
+            else sideBack(g);                                // there was nothing to go back to
+          };
+          wait();
+        }, 150);
+      };
+      addEventListener('touchstart', sideStart, { capture: true, passive: true });
+      for (const n of ['touchend', 'touchcancel']) addEventListener(n, sideEnd, { capture: true, passive: true });
+      const armSide = () => {                                  // Home without anything on top scrolls without ever waiting for it
+        const want = canBack();
+        if (want === sided) return;
+        sided = want;
+        if (want) addEventListener('touchmove', sideMove, { capture: true, passive: false }); else removeEventListener('touchmove', sideMove, { capture: true });
+      };
       const arm = () => {                                      // only near the top, so that scrolling elsewhere never has to wait for it
         const want = win.y() < 120;
         if (want === armed) return;
@@ -3565,7 +3649,7 @@
       if (window.visualViewport) for (const n of ['resize', 'scroll']) visualViewport.addEventListener(n, lift);
       setInterval(() => {
         const y = pageY();
-        lift(); arm(); guard();
+        lift(); arm(); armSide(); guard();
         if (!engine.on) { still = tried = calm = 0; if (win.rolling) win.land(); return; }
         if (win.rolling) {
           if (fingers || y !== was || Date.now() - rest < 200) { was = y; still = 0; } else if (++still > 1) { still = 0; win.land(); settle(); }
