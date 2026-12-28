@@ -85,8 +85,12 @@ class Phone:
     def calibrate(self):
         """Finds out where on the screen the page begins."""
         self.open('/__blank', 2)
-        self.touch(201, 500)
-        hit = self.js('return __touches.pop()||null')
+        for _ in range(5):  # on a slow Mac the first touch can get lost
+            self.touch(201, 500)
+            time.sleep(1)
+            hit = self.js('return __touches.pop()||null')
+            if hit:
+                break
         if not hit:
             raise RuntimeError('the first touch did not reach the page')
         self.top = 500 - hit[1]
