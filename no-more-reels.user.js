@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No More Reels
 // @description  A new interface on top of Instagram's website. The old page runs hidden underneath as the engine.
-// @version      0.7.31
+// @version      0.7.32
 // @match        https://www.instagram.com/*
 // @run-at       document-start
 // @inject-into  auto
@@ -434,6 +434,12 @@
     }
     // Instagram's own rule: marked as unread, or something happened after I last read it. The last message alone isn't enough, a like has none.
     const unread = t => { if (!t.list.length) return false; const l = latest(t); return t.marked || (t.at > t.seen && !(l.mine && l.at >= t.at)); };
+    // How many messages in it are new. A like, or a chat marked as unread, counts as one. `more`: all we know are new, there may be older ones
+    function fresh(t) {
+      let n = 0, i = t.list.length - 1;
+      for (; i >= 0 && !t.list[i].mine && t.list[i].at > t.seen; i--) if (t.list[i].kind !== 'note') n++;
+      return { n: Math.max(1, n), more: n > 1 && i < 0 && !!t.more };
+    }
     // The old page has reported the open chat as read
     function onRead(v) { const t = /^\/direct\/t\//.test(location.pathname) && threadOf(location.pathname.split('/')[3]), at = Number(v.watermark_timestamp_ms) || 0; if (t && at && at >= t.at && String(v.participant_eimu_id) === t.me) { t.seen = Math.max(t.seen, at); t.marked = false; } }
 
@@ -1736,7 +1742,7 @@
       .menu { position: fixed; z-index: 31; left: 50%; bottom: auto; top: 50%; transform: translate(-50%,-50%); width: min(290px, 80vw); background: var(--card); border-radius: 16px; overflow: hidden; } .menu button { width: 100%; padding: 15px 18px; justify-content: flex-start; } .menu button + button { border-top: .5px solid var(--line); }
       .row { display: flex; align-items: center; gap: 13px; width: 100%; padding: 9px 16px; text-align: left; justify-content: flex-start; min-height: 64px; }
       .row .ava { width: 50px; height: 50px; } .row .t { flex: 1; min-width: 0; line-height: 1.32; } .row .t > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .row b { font-weight: 620; } .row small { color: var(--dim); font-size: 13.500px; } .row .new { color: var(--text); font-weight: 620; } .row u { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; }
+      .row b { font-weight: 620; } .row small { color: var(--dim); font-size: 13.500px; } .row .new { color: var(--text); font-weight: 620; } .row u { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; } .row u.several { width: auto; min-width: 20px; height: 20px; border-radius: 10px; padding: 0 6px; box-sizing: border-box; color: #fff; font: 700 12px/20px -apple-system, sans-serif; text-align: center; text-decoration: none; }
       .row .wrap > * { white-space: normal; } .row .sq { width: 46px; height: 46px; border-radius: 6px; object-fit: cover; flex: none; background: var(--card); } .row .duo { position: relative; width: 50px; height: 50px; flex: none; }
       .duo .ava { position: absolute; width: 34px; height: 34px; } .duo .ava + .ava { right: 0; bottom: 0; border: 2px solid var(--bg); width: 36px; height: 36px; } .row .hash { width: 50px; height: 50px; border-radius: 50%; background: var(--card); display: grid; place-items: center; font-size: 22px; flex: none; }
       .sec { font-weight: 680; font-size: 16px; padding: 18px 16px 6px; }
@@ -2329,8 +2335,8 @@
       }
       const all = inbox().filter(t => !sought || (t.title + ' ' + t.users.map(u => u.name + ' ' + u.full).join(' ')).toLowerCase().includes(sought));
       const row = t => {
-        const l = latest(t), n = unread(t), u = t.users;
-        return `<button class="row" data-thread="${t.key}">${u.length > 1 ? `<span class="duo">${ava(u[0])}${ava(u[1])}</span>` : ava(u[0] || { pic: '' })}<span class="t"><b>${esc(t.title)}</b><small class="${n ? 'new' : ''}">${esc(l.text.replace(/\n/g, ' '))} · ${when(l.at)}</small></span>${n ? '<u></u>' : ''}</button>`;
+        const l = latest(t), n = unread(t), k = n && fresh(t), u = t.users;
+        return `<button class="row" data-thread="${t.key}">${u.length > 1 ? `<span class="duo">${ava(u[0])}${ava(u[1])}</span>` : ava(u[0] || { pic: '' })}<span class="t"><b>${esc(t.title)}</b><small class="${n ? 'new' : ''}">${esc(l.text.replace(/\n/g, ' '))} · ${when(l.at)}</small></span>${!n ? '' : k.n > 1 ? `<u class="several">${k.n}${k.more ? '+' : ''}</u>` : '<u></u>'}</button>`;
       };
       const html = (!sought && db.bubbles.length ? `<div class="tray notes">${db.bubbles.map(n => `<button data-user="${esc(n.user.name)}"><i>${esc(n.text)}</i>${ava(n.user)}<span>${esc(n.user.name)}</span></button>`).join('')}</div>` : '')
         + (all.length ? all.map(row).join('') : sought ? '' : db.gotInbox ? '<div class="note"><b>No messages yet</b></div>' : '<div class="spin"></div>')
@@ -3205,7 +3211,9 @@
         else if (!was && now && here.has(t) && !t.mute && t.at > news.at) news.n++;
         news.was.set(t.key, now);
       }
-      const n = sure ? own : Math.max(0, news.n, all.filter(t => here.has(t) && !t.mute && unread(t)).length);      // never less than the list shows
+      const open = inbox().filter(t => !t.mute && unread(t)), chats = sure ? own : Math.max(0, news.n, open.length);      // never less than the list shows
+      // Instagram counts chats. Here every new message counts, so four reels in one chat are 4
+      const each = open.slice(0, chats).map(fresh), n = chats ? chats + each.reduce((a, x) => a + x.n - 1, 0) + (each.some(x => x.more) ? '+' : '') : '';
       const b = el.bar.querySelector('[data-do="chat"]'), had = b.querySelector('em');
       if (n && !had) b.insertAdjacentHTML('beforeend', `<em>${n}</em>`); else if (had) { if (!n) had.remove(); else if (had.textContent !== String(n)) had.textContent = n; }
     }
@@ -3648,7 +3656,7 @@
   addEventListener('load', () => setTimeout(() => { early.disconnect(); if (document.head) early.observe(document.head, { childList: true }); }, 1000));
 
   // Instagram only runs scripts that carry its page's own key, so the interface is added with that key
-  const VERSION = '0.7.31';
+  const VERSION = '0.7.32';
   let tries = 0;
   function putInside() {
     if (document.documentElement && document.documentElement.dataset.nx) return true;

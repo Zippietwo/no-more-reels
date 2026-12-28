@@ -6,7 +6,7 @@ OLD="n=>{const b=document.querySelector('#nav a[href=\"/direct/inbox/\"] b');b.t
 # As on the real page: the bar isn't there at all in the messages
 GONE="""()=>{const nav=window.nav=document.querySelector('#nav'),box=nav.parentElement,ask=nav.querySelector('a[href="/direct/inbox/"]');window.goInbox=ask;
  setInterval(()=>{const off=/^\\/direct\\//.test(location.pathname);if(off&&nav.isConnected)nav.remove();else if(!off&&!nav.isConnected)box.append(nav)},20)}"""
-STATE="""rows=>{for(const [key,ago,read] of rows){const t=__nxTest.db.threads.get(key),n=Date.now(),at=String(n-ago*6e4),from=t.users[0].id;
+STATE="""rows=>{for(const [key,ago,read] of rows){const t=__nxTest.db.threads.get(key),n=Date.now(),at=String(n-ago*6e4),from=t.users[0].id;t.list=[];
  JSON.parse(JSON.stringify({data:{x:{thread_key:key,thread_fbid:t.fbid,last_activity_timestamp_ms:at,slide_read_receipts:[{participant_fbid:t.me,watermark_timestamp_ms:read?String(n):'1'}],slide_messages:{edges:[{node:{__typename:'SlideMessage',id:'n'+key+at,message_id:'n'+key+at,thread_fbid:t.fbid,sender_fbid:from,timestamp_ms:at,content:{__typename:'SlideMessageText',text_body:'Neu'},reactions:[]}}],page_info:{}}}}}))}}"""
 READ="""key=>{const t=__nxTest.db.threads.get(key);JSON.parse(JSON.stringify({data:{slide_delta_processor:[{__typename:'SlideUQPPMarkRead',thread_fbid:t.fbid,read_timestamp_ms:String(Date.now()+1000)}]}}))}"""
 NUM="(()=>{const e=r.querySelector('[data-do=\"chat\"] em');return e?e.textContent:''})()"
