@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No More Reels
 // @description  A new interface on top of Instagram's website. The old page runs hidden underneath as the engine.
-// @version      0.7.34
+// @version      0.7.35
 // @match        https://www.instagram.com/*
 // @run-at       document-start
 // @inject-into  auto
@@ -3642,6 +3642,8 @@
       };
       addEventListener('touchstart', sideStart, { capture: true, passive: true });
       for (const n of ['touchend', 'touchcancel']) addEventListener(n, sideEnd, { capture: true, passive: true });
+      // Left for another page while it was moved aside: Safari can bring this one back from its memory just like that
+      for (const n of ['pagehide', 'pageshow']) addEventListener(n, () => { if (side && side.done) sideOff(side); });
       const armSide = () => {                                  // Home without anything on top scrolls without ever waiting for it
         const want = canBack();
         if (want === sided) return;
@@ -3741,7 +3743,7 @@
   addEventListener('load', () => setTimeout(() => { early.disconnect(); if (document.head) early.observe(document.head, { childList: true }); }, 1000));
 
   // Instagram only runs scripts that carry its page's own key, so the interface is added with that key
-  const VERSION = '0.7.34';
+  const VERSION = '0.7.35';
   let tries = 0;
   function putInside() {
     if (document.documentElement && document.documentElement.dataset.nx) return true;

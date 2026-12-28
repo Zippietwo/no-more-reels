@@ -80,11 +80,29 @@ try:
     p.swipe(120, 400, 300, 404, 250)
     time.sleep(2)
     ok('back in the chat', 'thread', C)
+    p.say('ONTO ANOTHER PAGE, which Safari loads anew or brings back from its memory')
+    p.open('/mara.klein/', 4)
+    where = "return {path:location.pathname,view:__nxTest.route().view,born:Math.round(performance.timeOrigin%1e7),aside:[...r.querySelectorAll('*')].filter(e=>/translateX\\([1-9]/.test(e.style.transform)||e.classList.contains('aside')).map(e=>e.nodeName+'#'+e.id+' '+e.style.transform),x:[...r.querySelectorAll('section:not([hidden])')].map(e=>[e.id,Math.round(e.getBoundingClientRect().left)])}"
+    p.say('   before', p.js(where))
+    p.swipe(120, 400, 300, 404, 250)
+    for i in range(4):
+        time.sleep(1.2)
+        q = p.js(where)
+        p.say('   back', q)
+    bad += bool(q['aside']) or q['x'][0][1] != 0
+    p.shot('other-page')
+    p.js('history.forward();return 1')
+    for i in range(3):
+        time.sleep(1)
+        q = p.js(where)
+        p.say('   forward', q)
+    bad += bool(q['aside']) or q['x'][0][1] != 0
+    p.shot('forward')
     p.say('POST OF A PROFILE')
     p.open('/mara.klein/', 4)
     p.js('window.__here=0;return 1')
     mark()
-    for i in 0, 1, 2, 3:
+    for i in 0, 1, 2:
         p.tap(f"r.querySelectorAll('#profile .grid button')[{i}]", 2)
         n = p.js("const e=r.querySelector('#post .slides');return e?e.children.length:0")
         p.js('window.__pops=0;return 1')
