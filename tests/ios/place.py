@@ -12,11 +12,15 @@ AT = "const e=r&&[...r.querySelectorAll('#thread .m')].find(e=>e.getBoundingClie
 
 try:
     p.calibrate()
-    for go in 'button', 'swipe':
+    for go in 'button', 'swipe', 'button':
         p.open('/direct/inbox/?noFace=1', 5)                # without the links on the small pictures
         p.wait(ROW)
         p.tap(ROW, 1)
-        p.wait(f"location.pathname==='{C}'&&r.querySelector('#thread .m')")
+        t = time.time()
+        # On a slow Mac the first chat can take long. Pulling down in the list instead would load the page anew
+        if not p.wait(f"location.pathname==='{C}'&&r.querySelector('#thread .m')", 45):
+            raise RuntimeError('the chat did not open: ' + str(p.js("return [location.pathname,__nxTest.engine.entering,document.querySelectorAll('[data-th]').length,document.readyState,(window.__errors||[]).map(String)]")))
+        p.say(f'   the chat took {time.time() - t:.0f} s')
         time.sleep(2)
         for _ in range(5):
             p.swipe(200, 300, 210, 620, 200)
