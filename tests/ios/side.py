@@ -6,7 +6,7 @@ from phone import Phone
 p = Phone(sys.argv[1], sys.argv[2])
 bad = 0
 I, C = '/direct/inbox/', '/direct/t/70001/'
-LOOK = "const s=[...r.querySelectorAll('section,.look')].filter(e=>/translateX\\([1-9]/.test(e.style.transform)).length;return {path:location.pathname,view:__nxTest.route().view,same:!!window.__here,over:r.getElementById('over').innerHTML.length>0,aside:s,pops:window.__pops,errors:window.__errors}"
+LOOK = "if(!r)return {path:location.pathname,view:'NOT OUR PAGE'};const s=[...r.querySelectorAll('section,.look')].filter(e=>/translateX\\([1-9]/.test(e.style.transform)).length;return {path:location.pathname,view:__nxTest.route().view,same:!!window.__here,over:r.getElementById('over').innerHTML.length>0,aside:s,pops:window.__pops,errors:window.__errors}"
 ROW = "r.querySelector('#inbox [data-thread=\"70001\"]')"
 TILE = "r.querySelector('#thread [data-m=x1] .tile')"
 
@@ -14,6 +14,8 @@ TILE = "r.querySelector('#thread [data-m=x1] .tile')"
 def ok(name, view, path, pops=None):
     global bad
     q = p.js(LOOK)
+    if 'same' not in q:
+        raise RuntimeError(f'{name}: went back too far, to ' + q['path'])
     good = q['view'] == view and q['path'] == path and q['same'] and not q['over'] and not q['aside'] and (pops is None or q['pops'] == pops)
     bad += not good
     p.say('   ' + ('OK' if good else '!! WRONG'), name, q)
@@ -25,7 +27,12 @@ def mark():
 
 def chat():
     if p.js('return location.pathname') != C:
-        p.tap(ROW, 2.5)
+        p.wait(ROW)
+        p.tap(ROW, 1)
+        # Swiping before the chat is there would leave the list instead
+        if not p.wait(f"location.pathname==='{C}'&&__nxTest.route().view==='thread'&&r.querySelector('#thread .m')"):
+            raise RuntimeError('the chat did not open: ' + str(p.js('return location.pathname')))
+        time.sleep(1)
     mark()
 
 
