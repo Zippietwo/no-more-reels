@@ -26,7 +26,7 @@ R("window.row7=(m)=>{","window.NAME7="+NAMES+""";window.men7=h=>h.replace(/@[\\w
 window.tag7=box=>{for(const r of box.querySelectorAll('.r7')){const own=!window.noFiber&&{memoizedProps:{children:1},return:{memoizedProps:null,return:{memoizedProps:{messageId:r.dataset.id,children:1},return:null}}};for(const e of r.querySelectorAll('*'))if(own)e.__reactFiber$mock=own;else delete e.__reactFiber$mock}};
 window.virt7=()=>{if(ms.dataset.v)return;ms.dataset.v=1;ms.style.flexDirection='column-reverse';ms.style.display='flex';let keep=[];
  const lay=()=>{tag7(ms);const col=document.createElement('div');col.style.flex='none';keep=[...ms.children].map(r=>{const s=document.createElement('div');s.style.height=Math.max(20,r.getBoundingClientRect().height)+'px';s.append(r);col.append(s);return [s,r]});ms.append(col);ms.scrollTop=0;cut()};
- const cut=()=>{const v=ms.getBoundingClientRect();for(const [s,r] of keep){const q=s.getBoundingClientRect(),on=q.bottom>v.top-250&&q.top<v.bottom+250;if(on&&!r.isConnected)s.append(r);else if(!on&&r.isConnected)r.remove()}};ms.onscroll=()=>setTimeout(cut,30);lay()};
+ const cut=()=>{if(!window.ms)return;const v=ms.getBoundingClientRect();for(const [s,r] of keep){const q=s.getBoundingClientRect(),on=q.bottom>v.top-250&&q.top<v.bottom+250;if(on&&!r.isConnected)s.append(r);else if(!on&&r.isConnected)r.remove()}};ms.onscroll=()=>setTimeout(cut,30);lay()};
 window.row7=(m)=>{""")
 R("esc7(m.text_body)+'</div></span></div>","men7(esc7(m.text_body))+'</div></span></div>")
 R("message from x\" data-x7","message from '+(NAME7[m.sender_fbid]||'x')+'\" data-x7")

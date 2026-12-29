@@ -47,6 +47,7 @@ Needs Python with `playwright` and `Pillow`, and Chrome at `/usr/bin/google-chro
 | `mutual.py [other script]` | "Followed by ..." on profiles: every form the data may have, sent again without it, late, or only on the old page; "3 more" opens the list. With a second script file: the same for that one, to compare |
 | `notes.py` | Notifications: a list in several parts, headings, Follow back only where it belongs and on the right person, a part that never comes |
 | `late.py [other script] [part of a name]` | Every button of a post when the old page builds posts or buttons late, or already counts the post as liked. With a second script file: the same for that one, to compare |
+| `lost.py [other script]` | Taps that get lost or come too late: a like the old page doesn't hear, a chat tapped while the messages are closing, Home tapped while a chat is still being looked for, a profile opened from the middle of a chat and back. About a minute |
 | `names.py` | Posts by several accounts: each name opens its own profile, "2 others" shows the list |
 | `clear.py` | Recent searches: clear all, a single one, cancelled, refused by the server; the same word searched twice |
 | `recent.py [other script]` | Recent searches right after opening the search, when Instagram's field comes late or doesn't react yet. With a second script file: the same for that one, to compare |
