@@ -35,7 +35,15 @@ def anew():
 
 
 try:
-    p.calibrate()
+    try:
+        p.calibrate()
+    except RuntimeError:                       # the tip of a new Safari may already be in the way
+        p.tips(); p.calibrate()
+    p.open('/'); p.tips()
+    p.js("localStorage.setItem('nx-sound','on');return 1"); anew(); story('story video: sound', False, 'on')
+    p.tap("r.querySelector('.story [data-do=talevol]')", .1); ok('speaker in the story: off, kept', True, 'off')
+    anew(); story('story video without sound, to compare', True, 'off')
+    p.js("localStorage.removeItem('nx-sound');return 1")
     anew(); ok('first visit: silent', True, None)
     p.tap(VOL, 1); ok('speaker: sound, kept', False, 'on')
     anew(); ok('opened anew, only swiped: the sign tells the truth', None, 'on')
@@ -44,10 +52,7 @@ try:
     to(2); ok('and the one after', False, 'on')
     anew(); p.tap("r.querySelector('#feed .slide.playing')", 1.5); ok('first tap opens full screen: sound', False, 'on')
     p.tap("r.querySelector('.look .x')", 1.5); ok('closed: goes on with sound', False, 'on')
-    story('story video: sound', False, 'on')
-    p.tap("r.querySelector('.story [data-do=talevol]')", .1); ok('speaker in the story: off, kept', True, 'off')
     anew(); p.tap(VOL, 1); p.tap(VOL, 1); ok('speaker twice: off, kept', True, 'off')
-    story('story video without sound, to compare', True, 'off')
 except Exception:
     bad += 1; p.say('!!', traceback.format_exc()); p.shot('broken')
 finally:

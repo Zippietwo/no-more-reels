@@ -150,7 +150,7 @@ def large():
 
 
 try:
-    p.calibrate()
+    p.calibrate(); p.open('/'); p.tips()
     for f in [globals()[n] for n in sys.argv[3:]] or (quick, top, short, feed, chat, comments, large):
         p.say('\n' + f.__name__)
         try:
