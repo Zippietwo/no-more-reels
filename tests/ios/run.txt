@@ -1,4 +1,4 @@
-# Change this file to start a run. One line per script: name, then its options. Count up: 70
+# Change this file to start a run. One line per script: name, then its options. Count up: 71
 home.py
 sound.py
 small.py feed top

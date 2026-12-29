@@ -38,6 +38,7 @@ Needs Python with `playwright` and `Pillow`, and Chrome at `/usr/bin/google-chro
 | `longtalk.py [other script]` | Replies, Reply and Like on long comments, which the old page cuts off, on comments without words and on the same words twice. Without the framework's numbers, "no words" and "same words, second" are known to fail. With a second script file: the same for that one, to compare |
 | `talkvid.py [f b p c w] [other script]` | Opening and closing comments over a video in the feed, a single post and a reel from a chat: it stops, keeps its last frame instead of its cover, and goes on from the same spot. Letters pick parts, to run side by side. With a second script file: the same for that one, to compare |
 | `sound.py [other script]` | The speaker's choice is kept for the next visit: feed, full screen, story, and when the very first tap is on the speaker itself. With a second script file: the same for that one, to compare |
+| `inbox.py [other script]` | The list of chats when Instagram's answer is late, never comes, or says that there are none. With a second script file: the same for that one, to compare |
 | `full.py` | Videos in full screen: tapping, sound, jumping, closing, swiping back, also from a chat |
 | `long.py` | Safari's large address bar (imitated): the page scrolls, then the box takes over without a jump, also when a finger comes while the page still rolls. When does the button bar come back |
 | `edge.py` | Is the shadow of the button bar cut off |
