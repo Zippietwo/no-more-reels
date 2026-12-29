@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No More Reels
 // @description  A new interface on top of Instagram's website. The old page runs hidden underneath as the engine.
-// @version      0.7.37
+// @version      0.7.38
 // @match        https://www.instagram.com/*
 // @run-at       document-start
 // @inject-into  auto
@@ -3720,6 +3720,39 @@
         lastY = y;
         if (t && t.more && y < 500 && !engine.loading) { const n = t.list.length; engine.pull(() => t.list.length > n || !t.more, true, t); }
       }, { passive: true });
+      // Some things can only be opened by loading a page anew, such as the profile of somebody the chat has no link to. The chat then starts from
+      // nothing on the way back. So it notes the first message on the screen when it is left like that, and goes back to it
+      const PLACE = 'nx-place';
+      addEventListener('pagehide', () => {
+        try {
+          if (view !== 'thread') return;                       // the page that was opened from the chat: the note is still needed
+          sessionStorage.removeItem(PLACE);
+          const r = route(), t = !atEnd && db.threads.get(r.key), top = t && el.thread.querySelector('.top');
+          const from = top ? top.getBoundingClientRect().bottom : 0, e = t && [...el.thread.querySelectorAll('[data-m]')].find(x => x.getBoundingClientRect().bottom > from && t.list.some(m => m.id === x.dataset.m && !m.draft));
+          if (e) sessionStorage.setItem(PLACE, JSON.stringify({ key: r.key, id: e.dataset.m, top: e.getBoundingClientRect().top, at: Date.now() }));
+        } catch (_) { /* no storage: the chat opens at its end */ }
+      });
+      (async () => {
+        let p = null;
+        try { p = JSON.parse(sessionStorage.getItem(PLACE)); if (p && p.key === route().key) sessionStorage.removeItem(PLACE); } catch (_) { return; }
+        const nav = performance.getEntriesByType('navigation')[0];
+        if (!p || !nav || nav.type !== 'back_forward' || route().key !== p.key || Date.now() - p.at > 1800000) return;
+        let own = false;                                     // touched or left meanwhile: then it stays where you are
+        const stop = () => { own = true; }, on = ['touchstart', 'mousedown', 'wheel', 'keydown'], off = () => own || route().key !== p.key, until = Date.now() + 40000;
+        for (const n of on) addEventListener(n, stop, { capture: true, passive: true });
+        const row = () => [...el.thread.querySelectorAll('[data-m]')].find(x => x.dataset.m === p.id);
+        work(1);
+        try {
+          while (!off() && Date.now() < until) {
+            const t = db.threads.get(p.key), e = view === 'thread' && row();
+            if (e) { atEnd = false; el.thread.scrollTop += e.getBoundingClientRect().top - p.top; lastY = el.thread.scrollTop; break; }
+            if (!t || !t.list.length || engine.loading || t.list.some(m => m.id === p.id)) { await sleep(60); continue; }
+            if (!t.more) break;
+            const n = t.list.length;
+            await engine.pull(() => t.list.length > n || !t.more || own, true, t);
+          }
+        } finally { work(-1); for (const n of on) removeEventListener(n, stop, { capture: true }); }
+      })();
       const idle = () => Date.now() - rest > 160;
       setInterval(() => { if (engine.on && !sheet) { if (view === 'inbox' && idle() && !sought) soon.sent();
         if (view === 'home') ahead(idle(), Date.now() - rest > 900); else if (view === 'profile' && idle()) { if (win.left() < innerHeight * 4) engine.moreGrid(gridKey(tabNow())); }
@@ -3754,7 +3787,7 @@
   addEventListener('load', () => setTimeout(() => { early.disconnect(); if (document.head) early.observe(document.head, { childList: true }); }, 1000));
 
   // Instagram only runs scripts that carry its page's own key, so the interface is added with that key
-  const VERSION = '0.7.37';
+  const VERSION = '0.7.38';
   let tries = 0;
   function putInside() {
     if (document.documentElement && document.documentElement.dataset.nx) return true;

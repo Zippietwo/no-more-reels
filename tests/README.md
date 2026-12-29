@@ -48,7 +48,7 @@ Needs Python with `playwright` and `Pillow`, and Chrome at `/usr/bin/google-chro
 | `mutual.py [other script]` | "Followed by ..." on profiles: every form the data may have, sent again without it, late, or only on the old page; "3 more" opens the list. With a second script file: the same for that one, to compare |
 | `notes.py` | Notifications: a list in several parts, headings, Follow back only where it belongs and on the right person, a part that never comes |
 | `late.py [other script] [part of a name]` | Every button of a post when the old page builds posts or buttons late, or already counts the post as liked. With a second script file: the same for that one, to compare |
-| `lost.py [other script]` | Taps that get lost or come too late: a like the old page doesn't hear, a chat tapped while the messages are closing, Home tapped while a chat is still being looked for, a profile opened from the middle of a chat and back. About a minute |
+| `lost.py [other script]` | Taps that get lost or come too late: a like the old page doesn't hear, a chat tapped while the messages are closing, Home tapped while a chat is still being looked for, a profile opened from the middle of a chat and back, by its link or loaded anew. About two minutes |
 | `names.py` | Posts by several accounts: each name opens its own profile, "2 others" shows the list |
 | `clear.py` | Recent searches: clear all, a single one, cancelled, refused by the server; the same word searched twice |
 | `recent.py [other script]` | Recent searches right after opening the search, when Instagram's field comes late or doesn't react yet. With a second script file: the same for that one, to compare |
@@ -74,6 +74,7 @@ The scripts above use Chrome. The folder `ios` does the same with **Safari on Ap
 | `ios/calm.py` | The same as `calm.py` in Safari: does its bar stay small when the comments are pulled down and the next swipe follows at once. With `old` behind it, first the script of 0.7.16, to compare |
 | `ios/fast.py` | Quick and double taps in a chat in Safari, and several steps back right after one another, at three speeds |
 | `ios/side.py` | Swiping back in Safari, from the very edge (where Safari has its own swipe) to the middle: always exactly one step. With the keyboard open, full screen, posts of a profile |
+| `ios/place.py` | A chat keeps its place in Safari when a profile was loaded anew: says whether Safari loaded the chat again or kept it |
 | `ios/home.py` | Back to Home in Safari: from a page loaded anew in a chat when the first posts fail, and from a chat Safari brings back from its memory after a reel's own page. With `old` behind it, first the script that is in main, to compare |
 | `ios/banner.py` | Safari's "Open in the … app" popup: opening, flinging to the top, every button, going back, reloading |
 | `ios/standin/` | A tiny app that claims instagram.com on the test machine, like the real one does. Without it Safari shows no popup |
