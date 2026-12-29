@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No More Reels
 // @description  A new interface on top of Instagram's website. The old page runs hidden underneath as the engine.
-// @version      0.7.35
+// @version      0.7.36
 // @match        https://www.instagram.com/*
 // @run-at       document-start
 // @inject-into  auto
@@ -772,18 +772,23 @@
         for (let i = 0; i < 25; i++) {
           await sleep(120);
           if (find(to)) return true;
+          // Its sign changes at once when it hears a press. Right after loading a button can be there but still deaf: then it gets a second one
+          if (i === 9) { const again = find(from); if (again) again.click(); }
         }
         return false;
       },
 
-      link(test) { return [...this.find().querySelectorAll('a[href]')].find(a => test(a.getAttribute('href'))); },
-      async open(test, address, near) {                      // `near`: the post it belongs to, or how far down it should be
+      // The pictures in a chat link to a profile without the last slash
+      link(test) { return [...this.find().querySelectorAll('a[href]')].find(a => { const h = a.getAttribute('href'); return test(h) || (/^\/[\w.]+$/.test(h) && test(h + '/')); }); },
+      async open(test, address, near) {                      // `near`: the post or the message it belongs to, or how far down it should be
         const turn = this.latest = {};
+        this.heading = {};                                    // a chat that was tapped before must not open any more
         work(1);
         if (this.backing) { await this.backing; if (this.latest !== turn || location.pathname === address) { work(-1); return; } }   // the step back of the tap before
-        let a = this.link(test);
+        let a = this.link(test), from = location.pathname;
         let there = false;                                    // the post is there: a link it doesn't have is nowhere else either
         if (!a && typeof near === 'string' && await this.reveal(near)) { there = true; a = this.link(test); }
+        if (!a && near && near.id) { const t = near.of; if (await this.chatThere(t) && await this.reach(t, near.m)) a = this.link(test); near = 0; }
         if (!a && !there && this.on && this.link(h => h === '/explore/' || h === '/')) a = await this.seek(() => this.link(test), typeof near === 'string' ? this.spot(near) : near);
         if (!a && /^\/direct\//.test(location.pathname) && (/^\/(explore\/)?$/.test(address) || address === `/${myName()}/`)) { // messages have no button bar: step back to a page that has one
           let i = trail.length - 1;
@@ -795,9 +800,11 @@
             this.backing = null;
             for (let n = 0; n < 40 && !a && this.latest === turn; n++) { await sleep(50); a = this.link(test); }
             if (to === address || this.latest !== turn) { work(-1); return; }
+            from = to;
           }
         }
-        if (a) a.click(); else loadPage(address);
+        // Looking for it can take a while. If you tapped something else or went back meanwhile, it must not pull you away (a story just closes by itself)
+        if (this.latest === turn && (location.pathname === from || from.startsWith('/stories/'))) { if (a) a.click(); else loadPage(address); }
         work(-1);
       },
 
@@ -936,7 +943,8 @@
 
       async thread(t) {
         const same = [...db.threads.values()].filter(x => x.title === t.title).sort((a, b) => b.at - a.at).indexOf(t);
-        const from = location.pathname, turn = this.heading = {}, old = () => this.find().querySelector('[data-pagelet="IGDMessagesList"]');
+        const from = location.pathname, turn = this.heading = this.latest = {}, old = () => this.find().querySelector('[data-pagelet="IGDMessagesList"]');
+        if (!from.startsWith('/direct/')) return;            // already on the way out: the list was only still on the screen
         // Every row carries the number of its chat. Names are only the fallback: the page can write them a little differently than its data does
         const list = () => [...this.find().querySelectorAll('[role="button"], a[href^="/direct/t/"], [role="listitem"]')].filter(e => { const h = e.getBoundingClientRect().height; return h > 40 && h < 130 && e.querySelector('img'); });
         const pick = rows => {
@@ -954,10 +962,11 @@
           if (box) { n++; box.scrollTop += 400; } else if (rows.length) n++;
           await sleep(80);
         }
+        if (this.heading !== turn || location.pathname !== from) return;
         if (!b) { loadPage(`/direct/t/${t.key}/`); return; }
         this.entering = true;                                // from here on a second tap must not open anything else
         try {
-          for (let k = 0; k < 2 && location.pathname === from; k++) {
+          for (let k = 0; k < 2 && this.heading === turn && location.pathname === from; k++) {
             (k && pick(list()) || b).click();
             for (let i = 0; i < 75 && location.pathname === from; i++) await sleep(20);
           }
@@ -1101,7 +1110,7 @@
       },
       // Home feed: everything, only people you follow, or favourites
       async feed(kind) {
-        const to = kind ? '/?variant=' + kind : '/', find = () => this.link(h => h === to || (!kind && h === '/?variant=home'));
+        const from = location.pathname, to = kind ? '/?variant=' + kind : '/', find = () => this.link(h => h === to || (!kind && h === '/?variant=home'));
         let a = kind ? find() : this.link(h => h === '/?variant=home') || find();
         const pick = () => [...this.find().querySelectorAll('[role="button"], button')].find(x => !x.closest('article') && x.querySelector('svg') && /^(for you|für dich)$/i.test(flat([...x.childNodes].map(n => n.nodeName === 'svg' ? '' : this.words2(n)).join(' '))));
         if (!a && kindNow()) { const home = this.link(h => h === '/?variant=home'); if (home) { home.click(); for (let i = 0; i < 30 && (kindNow() || !pick()); i++) await sleep(80); await sleep(400); } }
@@ -1110,15 +1119,16 @@
           if (b) { this.poke(b); for (let i = 0; i < 20 && !a; i++) { await sleep(70); a = [...document.querySelectorAll('a[href]')].find(x => x.getAttribute('href') === to); } }
         }
         chosen.kind = kind; chosen.until = Date.now() + 4000;
-        if (a) a.click(); else loadPage(to);
+        if (a) a.click(); else if (location.pathname === from) loadPage(to);
       },
       words2(n) { return n.nodeType === 3 ? n.data : n.nodeName === 'svg' ? '' : [...n.childNodes].map(c => this.words2(c)).join(''); },
       // The picture of a profile, which opens the story
       async face(name) {
+        const from = location.pathname;
         const root = this.find().querySelector('main') || this.find();
         const b = [...root.querySelectorAll('button, [role="button"], a, span[role="link"]')].find(x => { const i = x.querySelector('img'), q = x.getBoundingClientRect(); return i && q.width > 50 && q.width < 200 && !/highlights/.test(x.getAttribute('href') || '') && ((i.alt || '').includes(name) || x.querySelector('canvas')); });
         if (b) { this.poke(b); for (let i = 0; i < 25 && !isStory(); i++) await sleep(80); }
-        if (!isStory()) loadPage(`/stories/${name}/`);
+        if (!isStory() && location.pathname === from) loadPage(`/stories/${name}/`);
       },
       // Follow button in a list of people
       rowButton(name) {
@@ -1471,7 +1481,7 @@
 
       // ---- stories ----
       async story(name, jump) {
-        const root = this.find();
+        const root = this.find(), from = location.pathname;
         const hit = () => [...root.querySelectorAll('button, [role="button"], li a, a')].find(b =>
           !b.closest('article') && b.querySelector('img, canvas') &&
           (b.textContent.trim() === name || (b.getAttribute('aria-label') || '').includes(name)));
@@ -1486,7 +1496,7 @@
             b = hit();
           }
         }
-        if (b) b.click(); else if (!jump) loadPage('/stories/' + name + '/');
+        if (b) b.click(); else if (!jump && location.pathname === from) loadPage('/stories/' + name + '/');
       },
       // The old viewer listens to finger down / finger up, not to clicks
       async storyNext() {
@@ -2989,7 +2999,7 @@
       if (d.begin) { begin(d.begin); return; }
       if (d.tab !== undefined) { const p = `/${profileName()}/` + (d.tab ? d.tab + '/' : ''); if (location.pathname !== p) engine.open(h => h === p, p); return; }
       if (d.drop) { forget(d.drop); return; }
-      if (d.user) { if (sheet === 'menu') closeSheet(); if (d.user !== profileName() || tabNow()) engine.open(h => h === `/${d.user}/`, `/${d.user}/`, code); return; }
+      if (d.user) { if (sheet === 'menu') closeSheet(); if (d.user !== profileName() || tabNow()) { const row = t.closest('[data-m]'), chat = row && chatNow(), m = chat && chat.list.find(x => x.id === row.dataset.m); engine.open(h => h === `/${d.user}/`, `/${d.user}/`, m ? { id: m.id, of: chat, m } : code); } return; }
       if (d.open) { delete keepY['post' + d.open]; const g = db.grids.get(gridKey(tabNow())); engine.open(h => h.includes(`/${d.open}/`), `/p/${d.open}/`, g ? g.codes.indexOf(d.open) / g.codes.length : 0); return; }
       if (d.thread) { if (engine.entering) return; work(1); await engine.thread(db.threads.get(d.thread)); work(-1); return; }
       if (d.note) { openNote(db.notes[d.note]); return; }
@@ -3105,14 +3115,14 @@
     // Until the screen has been drawn once: the comments start to slide in before Instagram is busy building its own
     const drawn = () => new Promise(ok => { requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 80); });
     async function openTalk(code) {
-      const clip = engine.clip, turn = {};
+      const clip = engine.clip, turn = {}, from = location.pathname;
       if (clip) {
         steps.add(leaveClip); clip.talk = true; clip.turn = turn; paint();
         await engine.closing;                                // closed and opened again quickly: first the old window has to be gone
         if (engine.clip !== clip || !clip.talk || clip.turn !== turn) return;
         clip.due = true;
       }
-      if (!await engine.press(code, LABEL.comment) && (!clip || (engine.clip === clip && clip.talk))) loadPage(`/p/${code}/comments/`);
+      if (!await engine.press(code, LABEL.comment) && (!clip || (engine.clip === clip && clip.talk)) && location.pathname === from) loadPage(`/p/${code}/comments/`);
     }
     function leaveClip() { engine.leave(); if (sheet[0] === 'c') closeSheet(); paint(); }
     let forced = '', opening = 0, tabbed = {};
@@ -3743,7 +3753,7 @@
   addEventListener('load', () => setTimeout(() => { early.disconnect(); if (document.head) early.observe(document.head, { childList: true }); }, 1000));
 
   // Instagram only runs scripts that carry its page's own key, so the interface is added with that key
-  const VERSION = '0.7.35';
+  const VERSION = '0.7.36';
   let tries = 0;
   function putInside() {
     if (document.documentElement && document.documentElement.dataset.nx) return true;
