@@ -1,6 +1,6 @@
 # No More Reels: project notes
 
-State: version 0.7.34, 28 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
+State: version 0.7.35, 29 December 2026. Written by Claude from the chat in which the app was built. Only the parts about this app are in here.
 
 ## What it is
 
@@ -97,6 +97,7 @@ Icons and design are our own, not copied from Instagram.
 | 0.7.32 | Several new messages in one chat, like four reels, count one by one: on the Messages button, and as a number at the chat in the list |
 | 0.7.33 | Swiping back starts anywhere on the screen, not only at the edge; the page follows the finger and an arrow shows when to let go |
 | 0.7.34 | A like on one of your messages is also recognised in the first, shorter copy of the list that Instagram sends |
+| 0.7.35 | A page left with the new swipe is never still moved aside when Safari brings it back from its memory |
 
 ## Learned the hard way
 
@@ -180,6 +181,8 @@ Icons and design are our own, not copied from Instagram.
 
 ## Open points
 
+- Swiping back (0.7.33, 0.7.35) was tested with `tests/side.py` in Chrome and `tests/ios/side.py` in Safari in the simulator: started 1, 8, 16, 24, 40, 100 and 200 points from the edge it goes back exactly one step, so it doesn't add to Safari's own swipe. Not tried on the real page or an iPhone.
+- Open, already in 0.7.31, only on the made-up Instagram with a slow old page: after one random trip (`home.py "random 2"`, stale 300) Home loads no more posts. In `under.py` a chat with older messages loaded is back at its end after visiting a profile, also in 0.7.22.
 - Home without posts (0.7.31): both causes were found and fixed on the made-up Instagram in Chrome, with the failure and Safari's kept page imitated (`tests/home.py`). In Safari in the simulator (`tests/ios/home.py`) 0.7.31 had posts after 8 seconds where the script in 0.7.30 fell back to the old page. There Safari loaded the chat anew after a reel's own page instead of bringing it back from its memory, so the leftover step was only seen in the imitation in Chrome. That this is what happened on the phone is likely, not proven. The real page was not reachable; what it shows when that request fails is unknown.
 - Kept sound (0.7.26): checked in Safari in the simulator for the feed, full screen and the very first tap (0.7.23 plus this change). Story videos with sound were only checked in Chrome: in the simulator the story's video had not started when it was measured, and GitHub had no free Mac for the second run (`ios/sound.py`). If Safari refuses the sound there, the story goes on silently.
 - Quick taps in chats (0.7.20) were tested with `tests/fast.py` on the made-up Instagram in Chrome, and as a copy of the steps on the real page (27 December 2026), not with the whole app there. Seen there: a second click on a row 60 ms later adds no second step to the history; going back out of a reel, also 0.1 s after tapping it, takes its player away by itself; a heart is through as soon as the emoji row has closed (about 10 ms), leaving the chat right then doesn't lose it; a reel's player first shows only its closing button (0.3 s), the reel comes at 0.8 s. `tests/ios/fast.py` does the same in Safari in the simulator (0.7.28): steps back in quick succession, photos and reels were fine there. Only Safari zooms in when a chat is tapped twice, and only now and then, so the script does that twelve times over. Safari mostly doesn't tell the page about that second tap, so no `preventDefault` can stop it. It zooms until the thing under the finger is as wide as the screen (at most 1.6 times), so `#cover`, an invisible strip that is that wide already, lies there for 0.45 s after the screen has changed. With it, 14 of 14 double taps on a chat didn't zoom (0.7.28); back and Messages still could, because these buttons are narrow and the screen changes a moment later. There it lies from the tap on (0.7.29). In the simulator none of the 24 double taps on Messages, a chat and back zoomed then. Now and then (twice in all runs, once with 0.7.29) Safari reports the finger but no click at all for a double tap, so nothing happens; the next tap works. Not worked around: making the click ourselves could go back twice if Safari's comes late.
