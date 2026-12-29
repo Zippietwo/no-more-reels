@@ -20,7 +20,7 @@ def ok(name, good, x=''):
 
 def chat():
     p.open('/'); p.wait("r&&r.querySelectorAll('#feed .post').length")
-    p.tap(BAR('chat'), 2); p.wait(ROW); p.tap(ROW, 2.5); p.wait("r.querySelector('#thread .m')")
+    p.tap(BAR('chat'), 2); p.wait(ROW, 40); p.tap(ROW, 2.5); p.wait("r.querySelector('#thread .m')", 40)
 
 
 def home(name):

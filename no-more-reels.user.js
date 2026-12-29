@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No More Reels
 // @description  A new interface on top of Instagram's website. The old page runs hidden underneath as the engine.
-// @version      0.7.35
+// @version      0.7.38
 // @match        https://www.instagram.com/*
 // @run-at       document-start
 // @inject-into  auto
@@ -36,7 +36,7 @@
     const TRAY = 'xdt_api__v1__feed__reels_tray';
     const REELS = 'xdt_api__v1__feed__reels_media__connection';
     const GRID = 'xdt_api__v1__feed__user_timeline_graphql_connection';
-    const MARK = /feed__timeline__connection|feed__reels_tray|feed__reels_media|user_timeline_graphql|comments_connection|"follower_count"|shortcode__web_info|topsearch_connection|recent_searches|clear_search_history|hide_search_entities|xdt_activity_inbox|slide_messages|SlideMessage|direct_item_seen|slide_delta|SlideUQPP|clips__|xma_media|likers_connection|friendship_statuses|saved_media|repost_grid_items|usertags__user_id|inbox_tray_items|create_media_note|delete_repost|share_sheet_rank|child_comments_connection|"highlights"|mutual_followers_count|profile_context_|edge_mutual_followed_by/;
+    const MARK = /feed__timeline__connection|threads_by_folder|feed__reels_tray|feed__reels_media|user_timeline_graphql|comments_connection|"follower_count"|shortcode__web_info|topsearch_connection|recent_searches|clear_search_history|hide_search_entities|xdt_activity_inbox|slide_messages|SlideMessage|direct_item_seen|slide_delta|SlideUQPP|clips__|xma_media|likers_connection|friendship_statuses|saved_media|repost_grid_items|usertags__user_id|inbox_tray_items|create_media_note|delete_repost|share_sheet_rank|child_comments_connection|"highlights"|mutual_followers_count|profile_context_|edge_mutual_followed_by/;
 
     // ==================================================================
     // 0. ADDRESS: no "Open in the Instagram app" popup
@@ -476,6 +476,7 @@
             if (k === 'comments_connection' && Array.isArray(v.edges)) onComments(x);
             if (k === 'child_comments_connection' && Array.isArray(v.edges)) onReplies(v);
             if (k === 'highlights' && Array.isArray(v.edges)) onHighlights(v);
+            if (k === 'threads_by_folder' && Array.isArray(v.edges)) db.gotInbox = true;      // only Instagram's answer says that there are no chats
             if (k === 'slide_messages' && Array.isArray(v.edges)) onThread(x);
             if (k === 'slide_delta_processor' && Array.isArray(v)) { v.forEach(d => d && onDelta(d)); continue; }
             if (k === 'replied_to_message') continue;      // only a quote, not a message of its own
@@ -772,18 +773,23 @@
         for (let i = 0; i < 25; i++) {
           await sleep(120);
           if (find(to)) return true;
+          // Its sign changes at once when it hears a press. Right after loading a button can be there but still deaf: then it gets a second one
+          if (i === 9) { const again = find(from); if (again) again.click(); }
         }
         return false;
       },
 
-      link(test) { return [...this.find().querySelectorAll('a[href]')].find(a => test(a.getAttribute('href'))); },
-      async open(test, address, near) {                      // `near`: the post it belongs to, or how far down it should be
+      // The pictures in a chat link to a profile without the last slash
+      link(test) { return [...this.find().querySelectorAll('a[href]')].find(a => { const h = a.getAttribute('href'); return test(h) || (/^\/[\w.]+$/.test(h) && test(h + '/')); }); },
+      async open(test, address, near) {                      // `near`: the post or the message it belongs to, or how far down it should be
         const turn = this.latest = {};
+        this.heading = {};                                    // a chat that was tapped before must not open any more
         work(1);
         if (this.backing) { await this.backing; if (this.latest !== turn || location.pathname === address) { work(-1); return; } }   // the step back of the tap before
-        let a = this.link(test);
+        let a = this.link(test), from = location.pathname;
         let there = false;                                    // the post is there: a link it doesn't have is nowhere else either
         if (!a && typeof near === 'string' && await this.reveal(near)) { there = true; a = this.link(test); }
+        if (!a && near && near.id) { const t = near.of; if (await this.chatThere(t) && await this.reach(t, near.m)) a = this.link(test); near = 0; }
         if (!a && !there && this.on && this.link(h => h === '/explore/' || h === '/')) a = await this.seek(() => this.link(test), typeof near === 'string' ? this.spot(near) : near);
         if (!a && /^\/direct\//.test(location.pathname) && (/^\/(explore\/)?$/.test(address) || address === `/${myName()}/`)) { // messages have no button bar: step back to a page that has one
           let i = trail.length - 1;
@@ -795,9 +801,11 @@
             this.backing = null;
             for (let n = 0; n < 40 && !a && this.latest === turn; n++) { await sleep(50); a = this.link(test); }
             if (to === address || this.latest !== turn) { work(-1); return; }
+            from = to;
           }
         }
-        if (a) a.click(); else loadPage(address);
+        // Looking for it can take a while. If you tapped something else or went back meanwhile, it must not pull you away (a story just closes by itself)
+        if (this.latest === turn && (location.pathname === from || from.startsWith('/stories/'))) { if (a) a.click(); else loadPage(address); }
         work(-1);
       },
 
@@ -936,7 +944,8 @@
 
       async thread(t) {
         const same = [...db.threads.values()].filter(x => x.title === t.title).sort((a, b) => b.at - a.at).indexOf(t);
-        const from = location.pathname, turn = this.heading = {}, old = () => this.find().querySelector('[data-pagelet="IGDMessagesList"]');
+        const from = location.pathname, turn = this.heading = this.latest = {}, old = () => this.find().querySelector('[data-pagelet="IGDMessagesList"]');
+        if (!from.startsWith('/direct/')) return;            // already on the way out: the list was only still on the screen
         // Every row carries the number of its chat. Names are only the fallback: the page can write them a little differently than its data does
         const list = () => [...this.find().querySelectorAll('[role="button"], a[href^="/direct/t/"], [role="listitem"]')].filter(e => { const h = e.getBoundingClientRect().height; return h > 40 && h < 130 && e.querySelector('img'); });
         const pick = rows => {
@@ -954,10 +963,11 @@
           if (box) { n++; box.scrollTop += 400; } else if (rows.length) n++;
           await sleep(80);
         }
+        if (this.heading !== turn || location.pathname !== from) return;
         if (!b) { loadPage(`/direct/t/${t.key}/`); return; }
         this.entering = true;                                // from here on a second tap must not open anything else
         try {
-          for (let k = 0; k < 2 && location.pathname === from; k++) {
+          for (let k = 0; k < 2 && this.heading === turn && location.pathname === from; k++) {
             (k && pick(list()) || b).click();
             for (let i = 0; i < 75 && location.pathname === from; i++) await sleep(20);
           }
@@ -1101,7 +1111,7 @@
       },
       // Home feed: everything, only people you follow, or favourites
       async feed(kind) {
-        const to = kind ? '/?variant=' + kind : '/', find = () => this.link(h => h === to || (!kind && h === '/?variant=home'));
+        const from = location.pathname, to = kind ? '/?variant=' + kind : '/', find = () => this.link(h => h === to || (!kind && h === '/?variant=home'));
         let a = kind ? find() : this.link(h => h === '/?variant=home') || find();
         const pick = () => [...this.find().querySelectorAll('[role="button"], button')].find(x => !x.closest('article') && x.querySelector('svg') && /^(for you|für dich)$/i.test(flat([...x.childNodes].map(n => n.nodeName === 'svg' ? '' : this.words2(n)).join(' '))));
         if (!a && kindNow()) { const home = this.link(h => h === '/?variant=home'); if (home) { home.click(); for (let i = 0; i < 30 && (kindNow() || !pick()); i++) await sleep(80); await sleep(400); } }
@@ -1110,15 +1120,16 @@
           if (b) { this.poke(b); for (let i = 0; i < 20 && !a; i++) { await sleep(70); a = [...document.querySelectorAll('a[href]')].find(x => x.getAttribute('href') === to); } }
         }
         chosen.kind = kind; chosen.until = Date.now() + 4000;
-        if (a) a.click(); else loadPage(to);
+        if (a) a.click(); else if (location.pathname === from) loadPage(to);
       },
       words2(n) { return n.nodeType === 3 ? n.data : n.nodeName === 'svg' ? '' : [...n.childNodes].map(c => this.words2(c)).join(''); },
       // The picture of a profile, which opens the story
       async face(name) {
+        const from = location.pathname;
         const root = this.find().querySelector('main') || this.find();
         const b = [...root.querySelectorAll('button, [role="button"], a, span[role="link"]')].find(x => { const i = x.querySelector('img'), q = x.getBoundingClientRect(); return i && q.width > 50 && q.width < 200 && !/highlights/.test(x.getAttribute('href') || '') && ((i.alt || '').includes(name) || x.querySelector('canvas')); });
         if (b) { this.poke(b); for (let i = 0; i < 25 && !isStory(); i++) await sleep(80); }
-        if (!isStory()) loadPage(`/stories/${name}/`);
+        if (!isStory() && location.pathname === from) loadPage(`/stories/${name}/`);
       },
       // Follow button in a list of people
       rowButton(name) {
@@ -1471,7 +1482,7 @@
 
       // ---- stories ----
       async story(name, jump) {
-        const root = this.find();
+        const root = this.find(), from = location.pathname;
         const hit = () => [...root.querySelectorAll('button, [role="button"], li a, a')].find(b =>
           !b.closest('article') && b.querySelector('img, canvas') &&
           (b.textContent.trim() === name || (b.getAttribute('aria-label') || '').includes(name)));
@@ -1486,7 +1497,7 @@
             b = hit();
           }
         }
-        if (b) b.click(); else if (!jump) loadPage('/stories/' + name + '/');
+        if (b) b.click(); else if (!jump && location.pathname === from) loadPage('/stories/' + name + '/');
       },
       // The old viewer listens to finger down / finger up, not to clicks
       async storyNext() {
@@ -2343,7 +2354,7 @@
         return `<button class="row" data-thread="${t.key}">${u.length > 1 ? `<span class="duo">${ava(u[0])}${ava(u[1])}</span>` : ava(u[0] || { pic: '' })}<span class="t"><b>${esc(t.title)}</b><small class="${n ? 'new' : ''}">${esc(l.text.replace(/\n/g, ' '))} · ${when(l.at)}</small></span>${!n ? '' : k.n > 1 ? `<u class="several">${k.n}${k.more ? '+' : ''}</u>` : '<u></u>'}</button>`;
       };
       const html = (!sought && db.bubbles.length ? `<div class="tray notes">${db.bubbles.map(n => `<button data-user="${esc(n.user.name)}"><i>${esc(n.text)}</i>${ava(n.user)}<span>${esc(n.user.name)}</span></button>`).join('')}</div>` : '')
-        + (all.length ? all.map(row).join('') : sought ? '' : db.gotInbox ? '<div class="note"><b>No messages yet</b></div>' : '<div class="spin"></div>')
+        + (all.length ? all.map(row).join('') : sought ? '' : db.gotInbox ? '<div class="note"><b>No messages yet</b></div>' : db.slowInbox ? '<div class="note"><b>Your messages haven\'t loaded</b>They show up here as soon as they arrive.<br><button class="pill" data-do="reload">Try again</button></div>' : '<div class="spin"></div>')
         + (sought ? (everyone ? '<div class="sec">Everyone</div>' + (db.found ? db.found.filter(u => !all.some(t => t.users.length === 1 && t.users[0].name === u.name)).map(u => line(u).replace('data-user', 'data-begin')).join('') || '<div class="note"><b>Nobody found</b></div>' : '<div class="spin"></div>')
           : `<button class="row" data-do="everyone"><span class="hash">${ico.search}</span><span class="t"><b>Search everyone</b><small>Find “${esc(sought)}” on Instagram and start a chat</small></span></button>`) : '') + '<div class="pad"></div>';
       if (el.inbox.dataset.html !== html) { el.inbox.dataset.html = html; el.inbox.querySelector('.all').innerHTML = html; }
@@ -2989,7 +3000,7 @@
       if (d.begin) { begin(d.begin); return; }
       if (d.tab !== undefined) { const p = `/${profileName()}/` + (d.tab ? d.tab + '/' : ''); if (location.pathname !== p) engine.open(h => h === p, p); return; }
       if (d.drop) { forget(d.drop); return; }
-      if (d.user) { if (sheet === 'menu') closeSheet(); if (d.user !== profileName() || tabNow()) engine.open(h => h === `/${d.user}/`, `/${d.user}/`, code); return; }
+      if (d.user) { if (sheet === 'menu') closeSheet(); if (d.user !== profileName() || tabNow()) { const row = t.closest('[data-m]'), chat = row && chatNow(), m = chat && chat.list.find(x => x.id === row.dataset.m); engine.open(h => h === `/${d.user}/`, `/${d.user}/`, m ? { id: m.id, of: chat, m } : code); } return; }
       if (d.open) { delete keepY['post' + d.open]; const g = db.grids.get(gridKey(tabNow())); engine.open(h => h.includes(`/${d.open}/`), `/p/${d.open}/`, g ? g.codes.indexOf(d.open) / g.codes.length : 0); return; }
       if (d.thread) { if (engine.entering) return; work(1); await engine.thread(db.threads.get(d.thread)); work(-1); return; }
       if (d.note) { openNote(db.notes[d.note]); return; }
@@ -3105,14 +3116,14 @@
     // Until the screen has been drawn once: the comments start to slide in before Instagram is busy building its own
     const drawn = () => new Promise(ok => { requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 80); });
     async function openTalk(code) {
-      const clip = engine.clip, turn = {};
+      const clip = engine.clip, turn = {}, from = location.pathname;
       if (clip) {
         steps.add(leaveClip); clip.talk = true; clip.turn = turn; paint();
         await engine.closing;                                // closed and opened again quickly: first the old window has to be gone
         if (engine.clip !== clip || !clip.talk || clip.turn !== turn) return;
         clip.due = true;
       }
-      if (!await engine.press(code, LABEL.comment) && (!clip || (engine.clip === clip && clip.talk))) loadPage(`/p/${code}/comments/`);
+      if (!await engine.press(code, LABEL.comment) && (!clip || (engine.clip === clip && clip.talk)) && location.pathname === from) loadPage(`/p/${code}/comments/`);
     }
     function leaveClip() { engine.leave(); if (sheet[0] === 'c') closeSheet(); paint(); }
     let forced = '', opening = 0, tabbed = {};
@@ -3369,7 +3380,7 @@
       });
       el.q.addEventListener('input', onType);
       el.q.addEventListener('keydown', e => { if (e.key === 'Enter') el.q.blur(); });
-      let beat = 0;
+      let beat = 0, since = 0;
       const lost = { code: '', at: 0 };
       setInterval(() => { paintPins(); paintSorter(); }, 700);
       setInterval(() => { if (tale.node) { taleLine(); const t = typingTale(); if (t !== !!tale.typing) { tale.typing = t; hold(t); } } else if (engine.told) engine.storyLine(false); }, 160);
@@ -3379,7 +3390,7 @@
         if (r.view === 'thread') { if (beat++ % 3 === 0) readBubbles(r.key); seat(); paint(); } else if (!voice.paused) voice.pause();
         else if (r.view === 'comments') seat();
         if (r.view === 'post' && !db.media.has(r.code)) { if (lost.code !== r.code) { lost.code = r.code; lost.at = Date.now(); } else if (Date.now() - lost.at > 8000) { forced = location.pathname; paint(); toast('Showing the old page for this one'); } }
-        if (r.view === 'inbox' && !db.gotInbox && beat++ > 16) { db.gotInbox = true; paint(); }
+        if (r.view !== 'inbox' || db.gotInbox) since = 0; else if (!since) since = Date.now(); else if (!db.slowInbox && Date.now() - since > 8000) { db.slowInbox = true; paint(); }
       }, 400);
       document.addEventListener('submit', () => {            // your own comment appears right away
         const r = route(), t = engine.field && engine.field.querySelector('textarea'), box = r.view === 'comments' && db.comments.get(r.code);
@@ -3709,6 +3720,39 @@
         lastY = y;
         if (t && t.more && y < 500 && !engine.loading) { const n = t.list.length; engine.pull(() => t.list.length > n || !t.more, true, t); }
       }, { passive: true });
+      // Some things can only be opened by loading a page anew, such as the profile of somebody the chat has no link to. The chat then starts from
+      // nothing on the way back. So it notes the first message on the screen when it is left like that, and goes back to it
+      const PLACE = 'nx-place';
+      addEventListener('pagehide', () => {
+        try {
+          if (view !== 'thread') return;                       // the page that was opened from the chat: the note is still needed
+          sessionStorage.removeItem(PLACE);
+          const r = route(), t = !atEnd && db.threads.get(r.key), top = t && el.thread.querySelector('.top');
+          const from = top ? top.getBoundingClientRect().bottom : 0, e = t && [...el.thread.querySelectorAll('[data-m]')].find(x => x.getBoundingClientRect().bottom > from && t.list.some(m => m.id === x.dataset.m && !m.draft));
+          if (e) sessionStorage.setItem(PLACE, JSON.stringify({ key: r.key, id: e.dataset.m, top: e.getBoundingClientRect().top, at: Date.now() }));
+        } catch (_) { /* no storage: the chat opens at its end */ }
+      });
+      (async () => {
+        let p = null;
+        try { p = JSON.parse(sessionStorage.getItem(PLACE)); if (p && p.key === route().key) sessionStorage.removeItem(PLACE); } catch (_) { return; }
+        const nav = performance.getEntriesByType('navigation')[0];
+        if (!p || !nav || nav.type !== 'back_forward' || route().key !== p.key || Date.now() - p.at > 1800000) return;
+        let own = false;                                     // touched or left meanwhile: then it stays where you are
+        const stop = () => { own = true; }, on = ['touchstart', 'mousedown', 'wheel', 'keydown'], off = () => own || route().key !== p.key, until = Date.now() + 40000;
+        for (const n of on) addEventListener(n, stop, { capture: true, passive: true });
+        const row = () => [...el.thread.querySelectorAll('[data-m]')].find(x => x.dataset.m === p.id);
+        work(1);
+        try {
+          while (!off() && Date.now() < until) {
+            const t = db.threads.get(p.key), e = view === 'thread' && row();
+            if (e) { atEnd = false; el.thread.scrollTop += e.getBoundingClientRect().top - p.top; lastY = el.thread.scrollTop; break; }
+            if (!t || !t.list.length || engine.loading || t.list.some(m => m.id === p.id)) { await sleep(60); continue; }
+            if (!t.more) break;
+            const n = t.list.length;
+            await engine.pull(() => t.list.length > n || !t.more || own, true, t);
+          }
+        } finally { work(-1); for (const n of on) removeEventListener(n, stop, { capture: true }); }
+      })();
       const idle = () => Date.now() - rest > 160;
       setInterval(() => { if (engine.on && !sheet) { if (view === 'inbox' && idle() && !sought) soon.sent();
         if (view === 'home') ahead(idle(), Date.now() - rest > 900); else if (view === 'profile' && idle()) { if (win.left() < innerHeight * 4) engine.moreGrid(gridKey(tabNow())); }
@@ -3743,7 +3787,7 @@
   addEventListener('load', () => setTimeout(() => { early.disconnect(); if (document.head) early.observe(document.head, { childList: true }); }, 1000));
 
   // Instagram only runs scripts that carry its page's own key, so the interface is added with that key
-  const VERSION = '0.7.35';
+  const VERSION = '0.7.38';
   let tries = 0;
   function putInside() {
     if (document.documentElement && document.documentElement.dataset.nx) return true;

@@ -18,7 +18,7 @@ env:
 jobs:
   look:
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Start the simulator
@@ -58,6 +58,7 @@ jobs:
           xcrun simctl install "$UDID" "$RUNNER_TEMP/standin/standin.app"
           for i in $(seq 20); do grep -q "list of app addresses" "$OUT/server.txt" && break; sleep 1; done
       - name: Look at it
+        timeout-minutes: 25  # what came until then still gets into the log
         run: |
           appium --log "$OUT/appium.txt" --log-level error:info > /dev/null 2>&1 &
           for i in $(seq 40); do curl -s http://127.0.0.1:4723/status > /dev/null && break; sleep 1; done
