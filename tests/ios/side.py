@@ -19,10 +19,13 @@ def ok(name, view, path, pops=None):
     good = q['view'] == view and q['path'] == path and q['same'] and not q['over'] and not q['aside'] and (pops is None or q['pops'] == pops)
     bad += not good
     p.say('   ' + ('OK' if good else '!! WRONG'), name, q)
+    if not good:
+        p.say('       what the page saw of the finger:', p.js('return window.__seen'))
+    return good
 
 
 def mark():
-    p.js("if(!window.__here){window.__here=1;addEventListener('popstate',()=>window.__pops++,true)}window.__pops=0;return 1")
+    p.js("if(!window.__here){window.__here=1;addEventListener('popstate',()=>window.__pops++,true);for(const n of ['touchstart','touchmove','touchend','touchcancel'])addEventListener(n,e=>window.__seen.push(n.slice(5)+' '+Math.round((e.touches[0]||e.changedTouches[0]||{}).clientX)),{passive:true,capture:true})}window.__pops=0;window.__seen=[];return 1")
 
 
 def chat():
@@ -41,11 +44,13 @@ try:
     p.open(I, 5)
     mark()
     p.say('CHAT, one step each')
-    for x in 1, 8, 16, 24, 40, 100, 200:
+    # Near the edge Safari and the app both want the finger: often, to find a rare miss
+    for x in 1, 8, 16, 24, 40, 100, 200, 4, 8, 12, 8, 16, 8, 20, 8:
         chat()
         p.swipe(x, 400, x + 180, 406, 250)
         time.sleep(1.8)
         ok(f'started at {x}', 'inbox', I, 1)
+        p.say('       ', ' '.join(p.js('return [__seen[0],__seen.length,__seen.at(-1)].map(String)')))
     chat()
     p.swipe(150, 400, 215, 402, 90)
     time.sleep(1.5)
