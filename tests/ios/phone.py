@@ -22,7 +22,14 @@ class Phone:
             'appium:safariInitialUrl': SITE + '/__blank', 'appium:newCommandTimeout': 300,
             'appium:wdaLaunchTimeout': 240000, 'appium:webviewConnectTimeout': 60000,
         }
-        s = self.call('POST', '/session', {'capabilities': {'alwaysMatch': caps}}, at='', timeout=420)
+        for left in 1, 0:  # on a slow Mac Safari can miss the first try
+            try:
+                s = self.call('POST', '/session', {'capabilities': {'alwaysMatch': caps}}, at='', timeout=420)
+                break
+            except RuntimeError as e:
+                if not left or 'connected web applications' not in str(e):
+                    raise
+                self.say('Safari did not answer, trying once more')
         self.id, self.where = s['sessionId'], None
         self.web = next(c for c in self.contexts() if c != 'NATIVE_APP')
 
@@ -78,8 +85,12 @@ class Phone:
     def calibrate(self):
         """Finds out where on the screen the page begins."""
         self.open('/__blank', 2)
-        self.touch(201, 500)
-        hit = self.js('return __touches.pop()||null')
+        for _ in range(5):  # on a slow Mac the first touch can get lost
+            self.touch(201, 500)
+            time.sleep(1)
+            hit = self.js('return __touches.pop()||null')
+            if hit:
+                break
         if not hit:
             raise RuntimeError('the first touch did not reach the page')
         self.top = 500 - hit[1]
@@ -156,6 +167,31 @@ class Phone:
         self.use('NATIVE_APP')
         with open(os.path.join(OUT, f'{self.shots:02d}-native.xml'), 'w') as f:
             f.write(self.call('GET', '/source'))
+
+    def find(self, predicate):
+        """The first thing on the native screen that fits: its label and the middle of it. None if there is none."""
+        self.use('NATIVE_APP')
+        for e in self.call('POST', '/elements', {'using': '-ios predicate string', 'value': predicate}):
+            i = next(iter(e.values()))
+            q = self.call('GET', f'/element/{i}/rect')
+            return self.call('GET', f'/element/{i}/attribute/label'), q['x'] + q['width'] / 2, q['y'] + q['height'] / 2
+
+    def tips(self, wait=12):
+        """A new Safari explains its menu in a bubble ("View Bookmarks, ...") that lies over the button bar and swallows taps. Closes it."""
+        tip, end = "label CONTAINS 'View Bookmarks'", time.time() + wait
+        while not (at := self.find(tip)):
+            if time.time() > end:
+                return self.say('no Safari tip came up')
+            time.sleep(1)
+        x = self.find("type == 'XCUIElementTypeButton' AND visible == 1 AND (label ==[c] 'close' OR label CONTAINS[c] 'dismiss')")
+        for label, *spot in filter(None, (x, ('its corner', 364, 619))):
+            self.touch(*spot)
+            time.sleep(1.5)
+            if not self.find(tip):
+                return self.say('Safari tip closed with', label)
+        self.screens()
+        self.shot('tip')
+        self.say('   !! the Safari tip stays', at)
 
     def size(self):
         """Everything about sizes that differs between Safari and Chrome."""

@@ -1,2 +1,2 @@
-# Change this file to start a run. One line per script: name, then its options. Count up: 49
-fast.py
+# Change this file to start a run. One line per script: name, then its options. Count up: 68
+side.py

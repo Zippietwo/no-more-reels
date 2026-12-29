@@ -25,17 +25,18 @@ The real website keeps running, hidden behind the new interface.
 
 New: home, stories, highlights, posts, profiles, followers and following, comments with replies, search, notifications, messages.
 
+- **Going back:** swipe to the right from anywhere on the screen, not only from the edge. The page follows your finger; let go once the arrow is blue, or just swipe quickly. In a post with several pictures the swipe first goes to the picture before, unless you start at the left edge. On Home only Safari's own swipe from the edge goes back.
 - **Start:** opens on the tab you used last: Home, Search, Messages or your profile.
 - **Home:** tap the title to switch between For you, Following and Favorites. `+` creates a post or story.
 - **Posts:** like, comment, repost, send, save, see who liked it, see who is tagged, tap hashtags and mentions. On a post by several accounts each name opens its own profile. `⋯` opens Instagram's own menu.
-- **Videos:** tap one to see it in full screen, tap again to pause. Tap twice for a heart, drag the line at the bottom to jump, and close it by dragging down, swiping back or with x. It pauses while you read or write comments and then goes on where it stopped.
-- **Stories:** reply, like or send from the line at the bottom. Tap right for the next picture; after the last one of a highlight you are back on the profile. Links, mentions and shared posts in a story can be tapped, and so can the name.
-- **Profiles:** posts, reposts, tagged and saved posts, all links, the story behind the picture, who you follow that also follows them ("Followed by ..."), and Instagram's menus for following, muting or blocking.
+- **Videos:** tap one to see it in full screen, tap again to pause. Tap twice for a heart, drag the line at the bottom to jump, and close it by dragging down, swiping back or with x. Sound: tap the speaker once and it stays on, also the next time you open the app, from your first tap on. iPhone's volume buttons can't unmute, Safari doesn't tell websites about them. It pauses while you read or write comments and then goes on where it stopped.
+- **Stories:** reply, like or send from the line at the bottom. A highlight shows its title at the top. Tap right for the next picture; after the last one of a highlight you are back on the profile. Links, mentions and shared posts in a story can be tapped, and so can the name.
+- **Profiles:** posts, reposts, tagged and saved posts, all links, the story behind the picture, who you follow that also follows them ("Followed by ...", tap "more" for the whole list), and Instagram's menus for following, muting or blocking.
 - **Notifications:** everything the website receives, older ones load while you scroll. It seems to get fewer kinds than Instagram's app, for example no poll results.
 - **Lists:** search, follow, unfollow and remove people.
 - **Search:** ✕ removes one recent search, "Clear all" removes them all. They leave the list only once Instagram has deleted them. The last known list is kept on the phone, so it shows at once.
 - **Comments:** sort them, like them, reply, show replies, however long the comment is. Drag them down to close them; you can scroll on right away.
-- **Messages:** hold a message to react, reply, copy, pin or unsend it, or tap it twice for a heart (also on photos, reels and posts). A shared reel opens on its own, without the endless Reels player around it; Instagram doesn't say there who liked it. Search finds your chats and everyone else. `⋯` has message requests and group chats. You can tap quickly: a double tap doesn't open what appears underneath, and you can go back before a chat or reel has loaded.
+- **Messages:** the list shows new messages and likes on your messages as unread. Every new message counts, so four reels in one chat are a 4, there and on the button. Hold a message to react, reply, copy, pin or unsend it, or tap it twice for a heart (also on photos, reels and posts). A shared reel opens on its own, without the endless Reels player around it; Instagram doesn't say there who liked it. Search finds your chats and everyone else. `⋯` has message requests and group chats. You can tap quickly: a double tap doesn't open what appears underneath, and you can go back before a chat or reel has loaded.
 
 Still the old page: the steps after choosing a photo for a post or story, settings, archive, hashtag pages, message requests, new group chats, and photos you can only view once. "New view" at the bottom left brings you back.
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No More Reels
 // @description  A new interface on top of Instagram's website. The old page runs hidden underneath as the engine.
-// @version      0.7.22
+// @version      0.7.35
 // @match        https://www.instagram.com/*
 // @run-at       document-start
 // @inject-into  auto
@@ -36,7 +36,7 @@
     const TRAY = 'xdt_api__v1__feed__reels_tray';
     const REELS = 'xdt_api__v1__feed__reels_media__connection';
     const GRID = 'xdt_api__v1__feed__user_timeline_graphql_connection';
-    const MARK = /feed__timeline__connection|feed__reels_tray|feed__reels_media|user_timeline_graphql|comments_connection|"follower_count"|shortcode__web_info|topsearch_connection|recent_searches|clear_search_history|hide_search_entities|xdt_activity_inbox|slide_messages|SlideMessage|slide_delta|SlideUQPP|clips__|xma_media|likers_connection|friendship_statuses|saved_media|repost_grid_items|usertags__user_id|inbox_tray_items|create_media_note|delete_repost|share_sheet_rank|child_comments_connection|"highlights"|mutual_followers_count|profile_context_|edge_mutual_followed_by/;
+    const MARK = /feed__timeline__connection|feed__reels_tray|feed__reels_media|user_timeline_graphql|comments_connection|"follower_count"|shortcode__web_info|topsearch_connection|recent_searches|clear_search_history|hide_search_entities|xdt_activity_inbox|slide_messages|SlideMessage|direct_item_seen|slide_delta|SlideUQPP|clips__|xma_media|likers_connection|friendship_statuses|saved_media|repost_grid_items|usertags__user_id|inbox_tray_items|create_media_note|delete_repost|share_sheet_rank|child_comments_connection|"highlights"|mutual_followers_count|profile_context_|edge_mutual_followed_by/;
 
     // ==================================================================
     // 0. ADDRESS: no "Open in the Instagram app" popup
@@ -352,13 +352,35 @@
     const brief = m => m.kind === 'share' ? m.share.name + (m.share.head && m.share.code ? ' by ' + m.share.head : m.share.title ? ': ' + m.share.title : '') : m.text || m.what;
     // Instagram sends the same message several times, sometimes without what is in it. Such a copy says nothing new about the content.
     const hollow = m => m.kind === 'gone' || m.kind === 'other' || (m.kind === 'share' && !m.share.pic && !m.share.path && !m.share.link && !m.share.title);
+    // Likes and other reactions to my messages. They are no messages of their own, but in the list of chats they count as the latest news,
+    // like in Instagram's own list. They come as a log, with the message they belong to, or live.
+    function onLike(t, k) {
+      if (!k.at || !k.from || k.from === t.me) return;
+      const old = t.likes.find(l => (k.log && l.log === k.log) || (l.from === k.from && l.at === k.at));
+      if (old) { for (const q in k) if (k[q]) old[q] = k[q]; } else t.likes.push(k);
+    }
+    const heart = e => /^\u2764\uFE0F?$/.test(e);
+    function likeText(t, k) {
+      if (!k.e) return k.text || 'New reaction';
+      const u = t.users.length > 1 && t.users.find(x => x.id === k.from), say = heart(k.e) ? 'liked your message' : `reacted ${k.e} to your message`;
+      return t.users.length > 1 ? (u ? u.name : 'Someone') + ' ' + say : say[0].toUpperCase() + say.slice(1);
+    }
+    // The latest news of a chat, for the list: a message or a reaction
+    function latest(t) {
+      const l = t.list[t.list.length - 1], k = t.likes.reduce((a, b) => !a || b.at > a.at ? b : a, null);
+      return k && k.at > l.at ? { at: k.at, mine: false, text: likeText(t, k) } : { at: l.at, mine: l.mine, text: (l.mine && l.kind !== 'note' ? 'You: ' : '') + (l.kind === 'gone' ? 'Message' : brief(l)) };
+    }
+    const threadOf = id => [...db.threads.values()].find(x => x.fbid === String(id) || x.key === String(id));
     const inThread = id => [...db.threads.values()].map(t => ({ t, m: t.list.find(x => x.id === id) })).find(x => x.m);
     function react2(m, t) { m.love = m.said.map(q => q.e); m.own = (m.said.find(q => q.who === t.me) || {}).e || ''; }
     function onMessage(m, into) {
       const t = into || [...db.threads.values()].find(x => x.fbid && (x.fbid === String(m.thread_fbid) || x.key === String(m.thread_fbid)));
       if (!t) return;
       const id = String(m.message_id || m.id), old = t.list.find(x => x.id === id), body = reading(m), q = m.replied_to_message;
+      // The list's first copy lacks the flag and has only the type, the next one has the flag but no wording
+      if ((m.content || {}).is_reaction_action_log || /^REACTION_LOG/.test(m.content_type || '')) onLike(t, { log: id, msg: '', at: Number(m.timestamp_ms), from: String(m.sender_fbid), e: '', text: m.igd_snippet || body.text });
       if (body.kind === 'hidden') return;
+      if (t.me && String(m.sender_fbid) === t.me) for (const l of m.reactions || []) if (l && l.reaction) onLike(t, { log: String(l.log_message_id || ''), msg: id, at: Number(l.reaction_timestamp_ms) || 0, from: String(l.sender_fbid || ''), e: l.reaction, text: '' });
       const x = { id, at: Number(m.timestamp_ms), from: String(m.sender_fbid), mine: !!t.me && String(m.sender_fbid) === t.me, ...(old && hollow(body) && !hollow(old) ? {} : body), draft: false, quote: old ? old.quote : null };
       if (q && (q.content || q.text_body)) { const b = reading(q); x.quote = old && old.quote && hollow(b) ? old.quote : { text: b.text || b.what, pic: b.share ? b.share.pic : b.files[0] ? b.files[0].pre || b.files[0].src : '', mine: String(q.sender_fbid) === t.me, from: String(q.sender_fbid) }; }
       const said = ([m.reactions, m.msg_reactions].find(l => Array.isArray(l) && l.length) || []).map(l => l && { who: String(l.sender_fbid || ''), e: l.reaction || l.emoji || '' }).filter(l => l && l.e);
@@ -372,20 +394,31 @@
     }
     // News that arrive while a chat is open
     function onDelta(d) {
-      const k = d.__typename || '', hit = d.message_id && inThread(String(d.message_id));
+      const k = d.__typename || '', hit = d.message_id && inThread(String(d.message_id)), q = d.reaction, t = d.thread_fbid ? threadOf(d.thread_fbid) : hit && hit.t;
+      if (t && q && /CreateReaction/.test(k) && t.me && String(d.reacted_to_message_sender_fbid || (hit && hit.m.from)) === t.me) {
+        const at = Number(q.reaction_timestamp_ms) || 0;
+        onLike(t, { log: String(q.log_message_id || ''), msg: String(d.message_id), at, from: String(q.sender_fbid), e: q.reaction, text: '' });
+        if (String(q.sender_fbid) !== t.me && at > t.at) t.at = at;
+      } else if (t && q && /DeleteReaction/.test(k)) {
+        const gone = t.likes.filter(l => (q.log_message_id && l.log === String(q.log_message_id)) || (l.msg === String(d.message_id) && l.from === String(q.sender_fbid)));
+        t.likes = t.likes.filter(l => !gone.includes(l));
+        if (t.list.length && gone.some(l => l.at === t.at)) t.at = latest(t).at;      // it was the latest news: nothing new any more
+      }
+      if (t && /MarkThreadUnread/.test(k)) t.marked = !!d.marked_as_unread;
+      if (t && /MarkRead$/.test(k)) { t.seen = Math.max(t.seen, Number(d.read_timestamp_ms) || 0); t.marked = false; }   // read here or on another device
       if (d.message && d.message.sender_fbid) onMessage(d.message);
       else if (hit && /CreateReaction/.test(k) && d.reaction) { const who = String(d.reaction.sender_fbid); if (who === hit.t.me && hit.m.wait > 1) return; hit.m.said = hit.m.said.filter(q => q.who !== who).concat({ who, e: d.reaction.reaction }); react2(hit.m, hit.t); }
       else if (hit && /DeleteReaction/.test(k)) { const who = String((d.reaction || {}).sender_fbid); if (who === hit.t.me && hit.m.wait > 1) return; hit.m.said = hit.m.said.filter(q => q.who !== who); react2(hit.m, hit.t); }
       else if (hit && /DeleteMessage/.test(k)) hit.t.list.splice(hit.t.list.indexOf(hit.m), 1);
       else if (hit && /EditMessage/.test(k) && d.text_body) hit.m.text = d.text_body;
-      else if (/ReadReceipt/.test(k) && d.read_receipt) { const t = [...db.threads.values()].find(x => x.fbid === String(d.thread_fbid) || x.key === String(d.thread_fbid)); if (t) receipt(t, d.read_receipt); }
+      else if (/ReadReceipt/.test(k) && d.read_receipt && t) { receipt(t, d.read_receipt); if (String(d.read_receipt.participant_fbid) === t.me) t.marked = false; }
     }
     function receipt(t, q) { const who = String(q.participant_fbid), at = Number(q.watermark_timestamp_ms) || 0; if (who === t.me) t.seen = Math.max(t.seen, at); else t.saw[who] = Math.max(t.saw[who] || 0, at); }
     function onThread(x) {
       const key = String(x.thread_key || x.thread_fbid || x.id);
       db.chats++;
       let t = db.threads.get(key);
-      if (!t) db.threads.set(key, t = { key, list: [], at: 0, seen: 0, saw: {}, users: [], folder: '' });
+      if (!t) db.threads.set(key, t = { key, list: [], likes: [], at: 0, seen: 0, marked: false, saw: {}, users: [], folder: '' });
       t.fbid = String(x.thread_fbid || t.fbid || '');
       if (x.viewer && x.viewer.interop_messaging_user_fbid) t.me = String(x.viewer.interop_messaging_user_fbid);
       if ((x.users || []).length) t.users = x.users.map(u => ({ ...person(u), id: String(u.interop_messaging_user_fbid || '') }));
@@ -393,12 +426,23 @@
       if (x.system_folder || x.folder) t.folder = x.system_folder || x.folder;
       t.at = Math.max(t.at, Number(x.last_activity_timestamp_ms) || 0);
       for (const q of x.slide_read_receipts || []) receipt(t, q);
+      if (typeof x.is_muted === 'boolean') t.mute = x.is_muted;
+      if (typeof x.marked_as_unread === 'boolean') t.marked = x.marked_as_unread;
       if (x.slide_messages.edges.length) t.list = t.list.filter(m => !m.draft || m.at > Date.now() - 15000);   // the real data knows better than what was read off the page
       for (const e of x.slide_messages.edges) if (e && e.node && e.node.sender_fbid) onMessage(e.node, t);
       const p = x.slide_messages.page_info;
       if (p && (x.thread_title === undefined || /^\/direct\/t\//.test(location.pathname) || t.more === undefined)) t.more = p.has_next_page !== false && !!(p.end_cursor || p.has_next_page);
     }
-    const unread = t => { const l = t.list[t.list.length - 1]; return !!l && !l.mine && l.at > t.seen; };
+    // Instagram's own rule: marked as unread, or something happened after I last read it. The last message alone isn't enough, a like has none.
+    const unread = t => { if (!t.list.length) return false; const l = latest(t); return t.marked || (t.at > t.seen && !(l.mine && l.at >= t.at)); };
+    // How many messages in it are new. A like, or a chat marked as unread, counts as one. `more`: all we know are new, there may be older ones
+    function fresh(t) {
+      let n = 0, i = t.list.length - 1;
+      for (; i >= 0 && !t.list[i].mine && t.list[i].at > t.seen; i--) if (t.list[i].kind !== 'note') n++;
+      return { n: Math.max(1, n), more: n > 1 && i < 0 && !!t.more };
+    }
+    // The old page has reported the open chat as read
+    function onRead(v) { const t = /^\/direct\/t\//.test(location.pathname) && threadOf(location.pathname.split('/')[3]), at = Number(v.watermark_timestamp_ms) || 0; if (t && at && at >= t.at && String(v.participant_eimu_id) === t.me) { t.seen = Math.max(t.seen, at); t.marked = false; } }
 
     function absorb(o) {
       const stack = [o];
@@ -420,6 +464,7 @@
           else if (k === 'friendship_statuses') { for (const id of Object.keys(v)) db.rel.set(id, relOf(v[id] || {})); }
           else if (k === 'xdt_create_media_note_v2' || k === 'xig_delete_repost') db.reposted = { on: k !== 'xig_delete_repost', at: Date.now() };
           else if (/^get_paginated.*share_sheet_rank/.test(k)) db.found = peopleIn(v);
+          else if (k === 'xig_direct_item_seen_mutation_with_slide_messaging_response') onRead(v);
           else if (k === 'inbox_tray_items' && Array.isArray(v)) db.bubbles = v.map(n => ({ user: person(whoIn(n, -3) || {}), text: findText(n) })).filter(n => n.text && n.user.name);
           else if (k === 'xdt_injected_story_units' && v.ad_media_items) delete v.ad_media_items;
           else if (k === 'xdt_api__v1__fbsearch__topsearch_connection') onSearch(v);
@@ -453,13 +498,14 @@
       changed();
     }
 
+    const LISTS = /^\/([\w.]+)\/(followers|following)\/(mutualOnly\/?)?$/;   // Instagram's address for the mutual ones has no slash at its end
     const seenText = new WeakSet();
     const parse = JSON.parse;
     JSON.parse = function (text) {
       const o = parse.apply(this, arguments);
       try {
         if (typeof text === 'string' && text.length > 40) {
-          if (o && Array.isArray(o.users) && !o.data && /^\/[\w.]+\/(followers|following)\/$/.test(location.pathname)) { onList(o.users, o.has_more || o.next_max_id); changed(); }
+          if (o && Array.isArray(o.users) && !o.data && LISTS.test(location.pathname)) { onList(o.users, o.has_more || o.next_max_id); changed(); }
           else if (MARK.test(text)) absorb(o);
         }
       } catch (e) { /* never disturb the page */ }
@@ -1499,30 +1545,35 @@
     // Routes: which screen belongs to which address
     // ==================================================================
     const FIXED = /^(explore|direct|reels|reel|p|stories|accounts|notifications|about|legal|web|developer|your_activity|archive|create|emails|session|challenge)$/;
-    let trail = [location.pathname], popped = false;       // the way back, to know how far away a page is
+    const born = location.pathname;                          // where this page was loaded
+    let trail = [born], popped = false;       // the way back, to know how far away a page is
     // Things that open on top of a page without an address of their own (a video in full screen, a reel from a chat) get a step in the
     // history, so that swiping back closes them and doesn't leave the page. The old page never hears of these steps.
     // They have to be added during the tap: Safari jumps over steps that a page adds on its own.
     const steps = {
-      list: [], skip: 0,
-      add(undo) { history.pushState({ ...(history.state || {}), nx: 1 }, '', location.href); this.list.push(undo); },
+      list: [], skip: 0, at: '',
+      add(undo) { this.at = location.pathname; history.pushState({ ...(history.state || {}), nx: 1 }, '', location.href); this.list.push(undo); },
       drop() { this.list.pop(); if (history.state && history.state.nx) { this.skip++; history.back(); } },     // closed in another way: take its step out again
       back() { const undo = this.list[this.list.length - 1]; if (undo) { this.drop(); undo(); } return !!undo; }
     };
     // One step back at a time. A second tap before the first has done anything is no second step, and a step that is still being taken out goes first
     // (two at once can cancel each other). A heart that was just tapped gets its moment: outside the chat it couldn't be pressed any more.
-    async function goBack(n = 1) {
+    async function goBack(n = 1, swiped = false) {
       const from = location.href;
       if (goBack.from === from && Date.now() < goBack.until) return;
       goBack.from = from; goBack.until = Date.now() + 800;
       if (waiting && /^\/direct\/t\//.test(location.pathname)) { goBack.until += 1200; goBack.wait = true; work(1); await Promise.race([reacting, sleep(1200)]); work(-1); goBack.wait = false; }
       for (let i = 0; i < 30 && steps.skip; i++) await sleep(20);
       steps.skip = 0;
+      if (swiped) goBack.until = 0;                          // two swipes in a row are always meant
       if (location.href === from) history.go(-n);
     }
     let looked = () => {};                                   // looks whether the address has changed
     addEventListener('popstate', e => {
       if (steps.skip) { steps.skip--; e.stopImmediatePropagation(); return; }
+      // Another address: that was a real step and not one of ours, which stay where they are. One of them is left over when Safari brings back a chat
+      // that was left for a page of its own. Until 0.7.30 the old page then didn't hear of the step and stayed in the chat
+      if (steps.list.length && steps.at !== location.pathname) steps.list.length = 0;
       if (steps.list.length) { e.stopImmediatePropagation(); steps.list.pop()(); return; }
       popped = true; setTimeout(() => looked(), 0);
       if (e.state && e.state.nx) setTimeout(() => { if (history.state && history.state.nx) { steps.skip++; history.back(); } }, 0);   // a leftover step
@@ -1559,8 +1610,8 @@
       if (p === '/direct/inbox/') return { view: 'inbox' };
       const t = p.match(/^\/direct\/t\/(\d+)/);
       if (t) return { view: 'thread', key: t[1] };
-      const l = p.match(/^\/([\w.]+)\/(followers|following)\/$/);
-      if (l) return { view: 'people', name: l[1], kind: l[2], path: p };
+      const l = p.match(LISTS);
+      if (l) return { view: 'people', name: l[1], kind: l[3] ? 'mutual' : l[2], path: p };
       const c = p.match(/\/(?:p|reels?)\/(?!audio\/)([\w-]+)\/(comments\/)?/);
       if (c) return { view: c[2] ? 'comments' : 'post', code: c[1] };
       const n = profileName();
@@ -1672,7 +1723,7 @@
       .bar.off { opacity: 0; pointer-events: none; }
       .head { padding: 10px 16px 14px; } .head .row { display: flex; align-items: center; gap: 22px; } .head .ava { width: 86px; height: 86px; }
       .stat { flex: 1; display: flex; justify-content: space-between; text-align: center; font-size: 13.500px; color: var(--dim); } .stat b { display: block; font-size: 18px; color: var(--text); }
-      .bio { padding-top: 12px; overflow-wrap: anywhere; } .bio > b:first-child { display: block; } .bio a { color: var(--accent); text-decoration: none; }
+      .bio { padding-top: 12px; overflow-wrap: anywhere; } .bio > b:first-child { display: block; } .bio .known b { padding: 9px 0; } .bio a { color: var(--accent); text-decoration: none; }
       .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; } .grid button { position: relative; aspect-ratio: 4/5; background: var(--card); overflow: hidden; }
       .grid img { width: 100%; height: 100%; object-fit: cover; } .grid svg { position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; color: #fff; filter: drop-shadow(0 0 3px rgba(0,0,0,.6)); }
       .shade { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.5); animation: fade .2s; }
@@ -1684,6 +1735,7 @@
       .com { display: flex; align-items: flex-start; gap: 11px; padding: 9px 16px; } .com .ava { width: 34px; height: 34px; } .com small { color: var(--dim); font-size: 12.500px; } .com div { min-width: 0; overflow-wrap: anywhere; }
       .com .at, .com i { font-style: normal; font-weight: 500; color: var(--accent); }
       .write { border-top: .5px solid var(--line); padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); } .write button { width: 100%; justify-content: flex-start; background: var(--card); border-radius: 20px; padding: 10px 16px; color: var(--dim); }
+      #cover { position: fixed; z-index: 60; left: 0; right: 0; height: 60px; touch-action: none; } #cover[hidden] { display: none; }
       .story { position: fixed; inset: 0; z-index: 40; background: #000; color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; animation: fade .18s; }
       .story .media { position: absolute; inset: 0; height: 100dvh; } .story .media img, .story .media video { width: 100%; height: 100%; object-fit: contain; }
       .story .bars { position: absolute; left: 10px; right: 10px; top: 8px; display: flex; gap: 4px; } .story .bars i { flex: 1; height: 2.500px; border-radius: 2px; background: rgba(255,255,255,.35); overflow: hidden; } .story .bars u { display: block; height: 100%; width: 0; background: #fff; }
@@ -1692,7 +1744,7 @@
       .menu { position: fixed; z-index: 31; left: 50%; bottom: auto; top: 50%; transform: translate(-50%,-50%); width: min(290px, 80vw); background: var(--card); border-radius: 16px; overflow: hidden; } .menu button { width: 100%; padding: 15px 18px; justify-content: flex-start; } .menu button + button { border-top: .5px solid var(--line); }
       .row { display: flex; align-items: center; gap: 13px; width: 100%; padding: 9px 16px; text-align: left; justify-content: flex-start; min-height: 64px; }
       .row .ava { width: 50px; height: 50px; } .row .t { flex: 1; min-width: 0; line-height: 1.32; } .row .t > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .row b { font-weight: 620; } .row small { color: var(--dim); font-size: 13.500px; } .row .new { color: var(--text); font-weight: 620; } .row u { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; }
+      .row b { font-weight: 620; } .row small { color: var(--dim); font-size: 13.500px; } .row .new { color: var(--text); font-weight: 620; } .row u { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; } .row u.several { width: auto; min-width: 20px; height: 20px; border-radius: 10px; padding: 0 6px; box-sizing: border-box; color: #fff; font: 700 12px/20px -apple-system, sans-serif; text-align: center; text-decoration: none; }
       .row .wrap > * { white-space: normal; } .row .sq { width: 46px; height: 46px; border-radius: 6px; object-fit: cover; flex: none; background: var(--card); } .row .duo { position: relative; width: 50px; height: 50px; flex: none; }
       .duo .ava { position: absolute; width: 34px; height: 34px; } .duo .ava + .ava { right: 0; bottom: 0; border: 2px solid var(--bg); width: 36px; height: 36px; } .row .hash { width: 50px; height: 50px; border-radius: 50%; background: var(--card); display: grid; place-items: center; font-size: 22px; flex: none; }
       .sec { font-weight: 680; font-size: 16px; padding: 18px 16px 6px; }
@@ -1747,6 +1799,8 @@
       .spots > * { position: absolute; z-index: 2; border-radius: 8px; } .story.lined::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 100px; background: linear-gradient(transparent, rgba(0,0,0,.55)); pointer-events: none; }
       #pull { position: fixed; z-index: 4; left: 50%; top: 50px; width: 28px; height: 28px; margin-left: -14px; opacity: 0; color: var(--dim); pointer-events: none; }
       #pull svg { display: block; width: 28px; height: 28px; transform: rotate(-90deg); fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; } #pull.full { color: var(--text); }
+      #hint { position: fixed; z-index: 60; left: 0; top: 45%; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; opacity: 0; background: var(--card); color: var(--dim); box-shadow: 0 2px 14px rgba(0,0,0,.35); pointer-events: none; }
+      #hint.full { background: var(--accent); color: #fff; } .aside { box-shadow: -1px 0 0 var(--line), -10px 0 30px rgba(0,0,0,.3); pointer-events: none; }
       #pull.turning svg { animation: whirl .8s linear infinite; } @keyframes whirl { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
       #edge { position: fixed; bottom: 0; left: 0; width: 1px; height: 1px; visibility: hidden; }
       .app.first > section { visibility: hidden; } #first { position: fixed; top: 0; left: 0; right: 0; padding: 0 16px; pointer-events: none; } #first h1 { height: 52px; line-height: 52px; } #first .spin { display: block; }
@@ -1763,10 +1817,11 @@
       html[data-nx-mode="new"] [id^="mount_"] { position: fixed !important; left: 0; width: 100vw !important; opacity: 0 !important; z-index: -1 !important; }
       html[data-nx-mode="new"] body > div:not(#nx, [id^="mount_"]) { position: fixed !important; top: 0; left: 0; width: 100%; }   /* in the flow they would make the page longer than the screen, and it could be scrolled into nothing */
       html body > [data-nx-dead] { display: none !important; }
+      html[data-nx-mode="new"], html[data-nx-mode="new"] body, #nx { touch-action: manipulation; }   /* no zooming with two quick taps, whatever lies on top at that moment */
       html[data-nx-mode="new"] body > [data-nx-top]:not([id^="mount_"]) { z-index: 60 !important; position: fixed !important; inset: 0 !important; overflow-y: auto !important; }   /* some windows lie in the flow of the page and would end up below the new interface */
       html[data-nx-mode="new"] [id^="mount_"][data-nx-top] { opacity: 1 !important; z-index: 60 !important; position: fixed !important; }
       html[data-nx-mode="new"][data-nx-tale] [id^="mount_"] { opacity: 1 !important; z-index: 41 !important; }
-      html[data-nx-mode="new"] [data-nx-field] { translate: 0 calc(var(--nx-dy, 0px) + var(--nx-pull, 0px)) !important; }
+      html[data-nx-mode="new"] [data-nx-field] { translate: var(--nx-side, 0px) calc(var(--nx-dy, 0px) + var(--nx-pull, 0px)) !important; }
       html[data-nx-mode="new"] [data-nx-field], html[data-nx-mode="new"] [data-nx-field] * { touch-action: pan-x; }
       html[data-nx-mode="new"] [data-nx-field] :is(textarea, input, [contenteditable="true"]) { font-size: max(16px, 1em) !important; }   /* anything smaller makes Safari zoom in */
       html[data-nx-mode="new"][data-nx-type] body > [data-nx-top]:not([id^="mount_"]) { z-index: 35 !important; }
@@ -1793,13 +1848,13 @@
           <div class="tray" id="tray" hidden></div><div id="feed"></div><div id="tail"></div><div class="pad"></div></section>
         <section id="profile" hidden></section><section id="post" hidden></section><section id="people" hidden></section><section id="notes" hidden></section><section id="inbox" hidden></section><section id="thread" hidden></section>
         <section id="search" hidden><div class="top"><label class="find">${ico.search}<input id="q" type="search" placeholder="Search people and tags" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button data-do="clear" hidden aria-label="Clear">${ico.x}</button></label></div><div id="found"></div><div class="pad"></div></section></div>
-        <div class="app" style="min-height:0;background:none"><div id="first" hidden><h1></h1><i class="spin"></i></div><i class="load" id="load"></i><button class="home2" id="home2" data-do="return" hidden>${ico.back}New view</button><i id="edge"></i><i id="tall"></i><i id="pull"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" pathLength="100" stroke-dasharray="0 100"/></svg></i><i class="dim" id="dim" data-do="unguest" hidden></i><div id="over"></div>
+        <div class="app" style="min-height:0;background:none"><div id="first" hidden><h1></h1><i class="spin"></i></div><i class="load" id="load"></i><button class="home2" id="home2" data-do="return" hidden>${ico.back}New view</button><i id="edge"></i><i id="tall"></i><i id="hint">${ico.back}</i><i id="pull"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" pathLength="100" stroke-dasharray="0 100"/></svg></i><i class="dim" id="dim" data-do="unguest" hidden></i><div id="over"></div>
         <nav class="bar" id="bar"><button data-do="home" aria-label="Home">${ico.home}</button><button data-do="search" aria-label="Search">${ico.search}</button><button data-do="chat" aria-label="Messages">${ico.chat}</button><button data-do="me" aria-label="Profile">${ico.me}</button></nav></div>`;
       document.body.appendChild(host);
       // Taps in here are none of the old page's business. It would take them for taps next to its windows and close them.
       for (const k of ['click', 'dblclick', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend']) host.addEventListener(k, e => e.stopPropagation(), { passive: true });
       $ = s => root.querySelector(s);
-      for (const id of ['home', 'tray', 'feed', 'tail', 'profile', 'post', 'people', 'notes', 'inbox', 'thread', 'search', 'q', 'found', 'over', 'edge', 'tall', 'bar', 'app', 'load', 'first', 'home2', 'dim', 'pull']) el[id] = $('#' + id);
+      for (const id of ['home', 'tray', 'feed', 'tail', 'profile', 'post', 'people', 'notes', 'inbox', 'thread', 'search', 'q', 'found', 'over', 'edge', 'tall', 'bar', 'app', 'load', 'first', 'home2', 'dim', 'pull', 'hint']) el[id] = $('#' + id);
       initReact();
       root.addEventListener('load', e => { const i = e.target; if (i.classList && i.classList.contains('big')) { if (i.naturalWidth > 200) i.classList.add('in'); else i.remove(); } }, true);
       root.addEventListener('error', e => { const i = e.target; if (i.classList && i.classList.contains('big') && i.nodeName === 'IMG') i.remove(); }, true);
@@ -1822,7 +1877,7 @@
         <div class="who"><button class="${ring(m.user.name)}" ${ring(m.user.name) ? 'data-story' : 'data-user'}="${esc(m.user.name)}">${ava(m.user)}</button><div data-user="${esc(m.user.name)}">${name(m.user)}${more}<small>${esc(m.place ? m.place + ' · ' : '') + ago(m.at)}</small></div><button class="dots" data-do="postmenu" aria-label="More">${ico.dots}</button></div>
         <div class="pic" style="aspect-ratio:${ratio.toFixed(4)}"><div class="slides">${m.slides.map((x, i) => `<div class="slide" ${x.video ? `data-video="${esc(x.video)}"` : ''}>${
           `<img src="${esc(x.src)}" ${x.set ? `srcset="${esc(x.set)}" sizes="100vw"` : ''} alt="${esc(x.alt)}" decoding="async" loading="lazy">` + (x.video ? `<div class="go">${ico.play}</div>` : '') + (x.tags || []).map(t => `<button class="tg" data-user="${esc(t.name)}" style="left:${(t.x * 100).toFixed(1)}%;top:${(t.y * 100).toFixed(1)}%">${esc(t.name)}</button>`).join('')}</div>`).join('')}</div>
-          ${m.slides.some(x => (x.tags || []).length) ? `<button class="who2" data-do="tags" aria-label="Tagged people">${ico.tag}</button>` : ''}${many ? `<span class="num">1/${m.slides.length}</span>` : ''}${m.slides.some(x => x.video) ? `<button class="vol" data-do="vol" aria-label="Sound">${ico.mute}</button>` : ''}<div class="pop">${ico.hearted}</div></div>
+          ${m.slides.some(x => (x.tags || []).length) ? `<button class="who2" data-do="tags" aria-label="Tagged people">${ico.tag}</button>` : ''}${many ? `<span class="num">1/${m.slides.length}</span>` : ''}${m.slides.some(x => x.video) ? `<button class="vol" data-do="vol" aria-label="Sound">${speaker()}</button>` : ''}<div class="pop">${ico.hearted}</div></div>
         ${many ? `<div class="dotrow">${m.slides.slice(0, 12).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
         <div class="acts"><button data-do="like" aria-label="Like"></button><button class="cnt" data-do="likers" aria-label="Likes"></button><button data-do="talk" aria-label="Comments">${ico.talk}<span>${m.comments ? count(m.comments) : ''}</span></button><button data-do="repost" aria-label="Repost"></button><button data-do="share" aria-label="Send">${ico.share}</button><button class="r" data-do="save" aria-label="Save"></button></div>
         ${m.text ? `<div class="text cut" data-do="grow"><b data-user="${esc(m.user.name)}">${esc(m.user.name)}</b> ${rich(m.text)}</div>` : ''}
@@ -1881,7 +1936,10 @@
     // ---- videos ----
     // A few players are shared by all posts. The most visible video plays, the next ones are already loading.
     // In Low Power Mode Safari blocks every player until it was used during a tap, so the first tap unlocks all of them.
+    // The speaker's last choice is kept. Safari allows sound only after a touch, so until then everything is silent and says so.
     let muted = true;
+    try { muted = localStorage.getItem('nx-sound') !== 'on'; } catch (e) { /* no storage */ }
+    const silent = () => muted || !reel.free, speaker = () => silent() ? ico.mute : ico.sound;
     const newPlayer = () => {
       const v = document.createElement('video');
       v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
@@ -1889,7 +1947,7 @@
       return v;
     };
     const reel = {
-      pool: [], near: new Set(), now: null, timer: 0, free: false, seer: null, full: null,
+      pool: [], near: new Set(), now: null, timer: 0, free: false, freed: 0, seer: null, full: null,
 
       init() {
         for (let i = 0; i < 4; i++) {
@@ -1909,9 +1967,11 @@
       },
       unlock(type) {
         if (this.free || !(navigator.userActivation ? navigator.userActivation.isActive : type === 'click')) return;
-        this.free = true;
-        for (const v of [...this.pool, tale.video]) if (v.paused) v.load();
+        const v = tale.node && tale.node.querySelector('video'), ran = v && !v.paused;
+        this.free = true; this.freed = Date.now();
+        for (const q of [...this.pool, tale.video]) if (q.paused) q.load();
         this.update();
+        if (!muted) { sound(true); if (v) taleSound(v, ran); }
       },
       soon: () => { if (!reel.timer) reel.timer = setTimeout(() => { reel.timer = 0; reel.update(); }, 80); },
 
@@ -1950,7 +2010,7 @@
       play(x) {
         const v = x.querySelector('video');
         if (!v) return;
-        v.muted = muted;
+        v.muted = silent();
         if (v.paused) { const p = v.play(); if (p) p.catch(() => { if (!muted && !v.muted) { v.muted = true; v.play().catch(() => {}); } }); }
       },
       // A tap shows the video in full screen. The player itself moves there, so it goes on where it was
@@ -1982,9 +2042,21 @@
       const x = reel.now, now = x && x.querySelector('video'), ran = !!now && !now.paused;
       muted = !on;
       reel.pool.forEach(v => { v.muted = muted || v.parentElement !== reel.now; });
-      root.querySelectorAll('.vol:not(.own)').forEach(b => { b.innerHTML = muted ? ico.mute : ico.sound; });
+      root.querySelectorAll('.vol:not(.own)').forEach(b => { b.innerHTML = speaker(); });
       const on2 = () => { if (now.paused && now.parentElement === x && reel.now === x) reel.play(x); };
       if (ran) { on2(); setTimeout(on2, 120); }              // Safari stops a video that gets its sound back
+    }
+
+    // The speaker was tapped. If that was the very first touch, it has just brought the kept sound back: then it stays on
+    function flipSound() {
+      sound(muted || Date.now() - reel.freed < 700);
+      try { localStorage.setItem('nx-sound', muted ? 'off' : 'on'); } catch (e) { /* no storage */ }
+    }
+    function taleSound(v, ran) {
+      const b = tale.node.querySelector('[data-do="talevol"]');
+      v.muted = silent();
+      if (b) b.innerHTML = speaker();
+      if (ran && v.paused) v.play().catch(() => {});
     }
 
     // ---- full screen ----
@@ -2018,7 +2090,7 @@
     // A tap pauses and goes on, twice is a heart. The line at the bottom shows where the video is and can be dragged
     function controls(cell, v, heart) {
       const mine = !reel.pool.includes(v);
-      cell.insertAdjacentHTML('beforeend', `<div class="go">${ico.play}</div><div class="pop">${ico.hearted}</div><div class="line"><i></i></div><button class="${mine ? 'own ' : ''}vol" aria-label="Sound">${v.muted && (mine || muted) ? ico.mute : ico.sound}</button>`);
+      cell.insertAdjacentHTML('beforeend', `<div class="go">${ico.play}</div><div class="pop">${ico.hearted}</div><div class="line"><i></i></div><button class="${mine ? 'own ' : ''}vol" aria-label="Sound">${(mine ? v.muted : silent()) ? ico.mute : ico.sound}</button>`);
       const line = cell.querySelector('.line'), vol = cell.querySelector('.vol'), pop = cell.querySelector('.pop');
       const here = () => v.parentElement === cell, run = () => { if (!here()) return; cell.classList.toggle('playing', !v.paused); if (!v.paused && v.readyState > 1) cell.classList.add('ready'); };
       const time = () => { if (here()) line.firstElementChild.style.width = 100 * v.currentTime / (v.duration || 1) + '%'; };
@@ -2031,7 +2103,7 @@
         flip();
         if (heart && Date.now() - last < 300) { last = 0; pop.classList.remove('go2'); void pop.offsetWidth; pop.classList.add('go2'); heart(); } else last = Date.now();
       });
-      vol.addEventListener('click', () => { if (mine) { v.muted = !v.muted; vol.innerHTML = v.muted ? ico.mute : ico.sound; } else sound(muted); });
+      vol.addEventListener('click', () => { if (mine) { v.muted = !v.muted; vol.innerHTML = v.muted ? ico.mute : ico.sound; } else flipSound(); });
       const seek = e => { const b = line.getBoundingClientRect(); if (v.duration) { v.currentTime = Math.min(.999, Math.max(0, (e.clientX - b.left) / b.width)) * v.duration; time(); } };
       line.addEventListener('pointerdown', e => { try { line.setPointerCapture(e.pointerId); } catch (x) { /* gone already */ } line.classList.add('on'); seek(e); });
       line.addEventListener('pointermove', e => { if (line.classList.contains('on')) seek(e); });
@@ -2068,10 +2140,11 @@
     const bare = l => l.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
     // "Followed by": from the data, otherwise in the words of the old page, which builds that line a little later than the rest
     const knownLine = (name, k) => {
+      const all = t => `<b data-list="followers/mutualOnly">${t}</b>`;
       const one = n => `<b data-user="${esc(n)}">${esc(n)}</b>`, top = k.names.slice(0, 2), rest = k.count - top.length;
-      if (top.length) return `Followed by ${top.map(one).join(rest > 0 ? ', ' : ' and ')}${rest > 0 ? ` and ${count(rest)} more` : ''}`;
+      if (top.length) return `Followed by ${top.map(one).join(rest > 0 ? ', ' : ' and ')}${rest > 0 ? ` and ${all(count(rest) + ' more')}` : ''}`;
       const said = heard.name === name ? heard.text : '';
-      return said ? esc(said) : k.count ? `Followed by ${count(k.count)} ${k.count === 1 ? 'person' : 'people'} you follow` : '';
+      return said ? all(esc(said)) : k.count ? `Followed by ${all(`${count(k.count)} ${k.count === 1 ? 'person' : 'people'} you follow`)}` : '';
     };
     const heard = { name: '', text: '' };
     function listenFor(name) {
@@ -2205,8 +2278,8 @@
       const box = db.lists.get(r.path), mine = r.name === myName();
       if (el.people.dataset.path !== r.path) {
         el.people.dataset.path = r.path; el.people.dataset.key = ''; wanted = '';
-        el.people.innerHTML = `<div class="top sub"><button data-do="back" aria-label="Back">${ico.back}</button><h1>${r.kind === 'followers' ? 'Followers' : 'Following'}</h1></div>
-          <div class="top low"><label class="find">${ico.search}<input data-in="people" type="search" placeholder="Search" autocapitalize="off" autocorrect="off" spellcheck="false"></label></div><div class="all"></div>`;
+        el.people.innerHTML = `<div class="top sub"><button data-do="back" aria-label="Back">${ico.back}</button><h1>${{ followers: 'Followers', following: 'Following', mutual: 'Mutual followers' }[r.kind]}</h1></div>
+          <div class="top low"${r.kind === 'mutual' ? ' hidden' : ''}><label class="find">${ico.search}<input data-in="people" type="search" placeholder="Search" autocapitalize="off" autocorrect="off" spellcheck="false"></label></div><div class="all"></div>`;
       }
       const list = box ? box.list.filter(u => !wanted || (u.name + ' ' + u.full).toLowerCase().includes(wanted)) : [];
       const act = u => { const q = db.rel.get(u.pk); if (u.name === myName()) return ''; const word = mine && r.kind === 'followers' ? 'Remove' : q ? (q.on ? 'Following' : q.asked ? 'Requested' : q.me ? 'Follow back' : 'Follow') : ''; return word ? `<button class="pill mini ${/^Follow( back)?$/.test(word) ? 'main' : ''}" data-rel="${esc(u.name)}">${word}</button>` : ''; };
@@ -2266,8 +2339,8 @@
       }
       const all = inbox().filter(t => !sought || (t.title + ' ' + t.users.map(u => u.name + ' ' + u.full).join(' ')).toLowerCase().includes(sought));
       const row = t => {
-        const l = t.list[t.list.length - 1], n = unread(t), u = t.users;
-        return `<button class="row" data-thread="${t.key}">${u.length > 1 ? `<span class="duo">${ava(u[0])}${ava(u[1])}</span>` : ava(u[0] || { pic: '' })}<span class="t"><b>${esc(t.title)}</b><small class="${n ? 'new' : ''}">${esc((l.mine && l.kind !== 'note' ? 'You: ' : '') + (l.kind === 'gone' ? 'Message' : brief(l)).replace(/\n/g, ' '))} · ${when(l.at)}</small></span>${n ? '<u></u>' : ''}</button>`;
+        const l = latest(t), n = unread(t), k = n && fresh(t), u = t.users;
+        return `<button class="row" data-thread="${t.key}">${u.length > 1 ? `<span class="duo">${ava(u[0])}${ava(u[1])}</span>` : ava(u[0] || { pic: '' })}<span class="t"><b>${esc(t.title)}</b><small class="${n ? 'new' : ''}">${esc(l.text.replace(/\n/g, ' '))} · ${when(l.at)}</small></span>${!n ? '' : k.n > 1 ? `<u class="several">${k.n}${k.more ? '+' : ''}</u>` : '<u></u>'}</button>`;
       };
       const html = (!sought && db.bubbles.length ? `<div class="tray notes">${db.bubbles.map(n => `<button data-user="${esc(n.user.name)}"><i>${esc(n.text)}</i>${ava(n.user)}<span>${esc(n.user.name)}</span></button>`).join('')}</div>` : '')
         + (all.length ? all.map(row).join('') : sought ? '' : db.gotInbox ? '<div class="note"><b>No messages yet</b></div>' : '<div class="spin"></div>')
@@ -2522,14 +2595,28 @@
       const stop = () => clearTimeout(timer), root = el.thread.getRootNode();
       // The second of two quick taps often arrives when the first has already changed the screen, and would open whatever lies there now. So a tap
       // at the same spot right after a change doesn't count, and neither does one on a chat or on a reel from a chat that has only just appeared.
-      let tapped = { x: 0, y: 0, at: 0 }, early = false;
-      root.addEventListener('pointerdown', e => { swallow = false; early = Date.now() - shift.fresh < 250 && !!e.composedPath().find(q => q.classList && (q.classList.contains('chat') || q.classList.contains('post'))) && !e.composedPath().some(q => q.dataset && q.dataset.do === 'back'); }, true);
+      // Counted from when the finger came down: on a busy phone the second tap is only handled much later.
+      let tapped = { x: 0, y: 0, at: 0, down: 0 }, early = false, down = 0;
+      const since = e => { const late = performance.now() - e.timeStamp; return Date.now() - (late > 0 && late < 1e4 ? late : 0); };
+      const spot = (p, ms) => shift.at >= tapped.at && down - tapped.down < ms && Math.hypot(p.clientX - tapped.x, p.clientY - tapped.y) < 30;
+      root.addEventListener('pointerdown', e => { swallow = false; down = since(e); early = down - shift.fresh < 250 && !!e.composedPath().find(q => q.classList && (q.classList.contains('chat') || q.classList.contains('post'))) && !e.composedPath().some(q => q.dataset && q.dataset.do === 'back'); }, true);
       root.addEventListener('click', e => {
         if (!e.isTrusted || !e.detail) return;               // made by a script or by a keyboard
-        const now = Date.now(), again = shift.at >= tapped.at && now - tapped.at < 400 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 30;
-        if (!early && !again) { tapped = { x: e.clientX, y: e.clientY, at: now }; return; }
+        const again = spot(e, 400);
+        if (!early && !again) { tapped = { x: e.clientX, y: e.clientY, at: Date.now(), down }; if (e.target.closest('#bar button, [data-do="back"]')) shift.cover(); return; }
         early = false; e.stopImmediatePropagation(); e.preventDefault();
       }, true);
+      // Safari zooms in on such a second tap, often without telling the page about it: it takes what lies under the finger, and makes that as wide as
+      // the screen. So for a moment something invisible lies there that is that wide already: once the screen has changed, and on narrow buttons at once.
+      root.addEventListener('touchend', e => { if (!e.touches.length && e.cancelable && spot(e.changedTouches[0], 400)) e.preventDefault(); }, { capture: true, passive: false });
+      const cover = document.createElement('i');
+      cover.id = 'cover'; cover.hidden = true; root.getElementById('over').after(cover);
+      shift.cover = () => {
+        if (Date.now() - tapped.at > 1500) return;
+        cover.style.top = tapped.y - 30 + 'px'; cover.hidden = false;
+        clearTimeout(shift.t); shift.t = setTimeout(() => { cover.hidden = true; }, 450);
+      };
+      cover.addEventListener('click', e => { cover.hidden = true; const n = root.elementFromPoint(e.clientX, e.clientY); if (n) n.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true, clientX: e.clientX, clientY: e.clientY })); });   // a tap beside the first one: meant for what is there
       root.addEventListener('click', e => { if ((swallow || leaving()) && e.isTrusted) { if (!swallow) late(e.target); swallow = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);   // letting go after holding is not a tap
       const at = e => { const n = e.target.closest('.bb, .heart, .quote'); return n && n.closest('.m[data-m]'); };
       el.thread.addEventListener('pointerdown', e => {
@@ -2605,13 +2692,21 @@
       const m = tale.marks.get(name), r = db.reels.get(name), t = db.tray.find(x => x.name === name);
       return !m || !!(t && t.known >= m.at) || !!(r && r.items.some(x => x.at >= m.at && told.has(x.pk)));
     }
+    // What a highlight is called and whose it is, from the profile's list: its own data only comes a moment after opening.
+    // Opened by a link nothing is known yet. Then the name stays empty, its key is only a number.
+    function highOf(key) {
+      if (!key.startsWith('highlight:')) return null;
+      const id = key.slice(10);
+      for (const [name, list] of db.high) { const h = list.find(x => x.id === id); if (h) return { name: h.title || name, pic: (db.users.get(name) || {}).pic || '' }; }
+      return { name: '', pic: '' };
+    }
     function showTale() {
       clearTimeout(tale.timer);
       if (!tale.node) return;
       const r = db.reels.get(tale.key), media = tale.node.querySelector('.media');
-      const who = r ? r.user : db.tray.find(t => t.name === tale.key) || { name: tale.key, pic: '' };
+      const who = r ? r.user : highOf(tale.key) || db.tray.find(t => t.name === tale.key) || { name: tale.key, pic: '' };
       const s = r && r.items[tale.i];
-      tale.node.querySelector('.by').innerHTML = `<button class="who" data-do="taleuser">${ava(who)}<b>${esc((r && r.title) || who.name)}</b></button><small>${s ? ago(s.at) : ''}</small><span class="sp"></span>${s && s.video ? `<button data-do="talevol" aria-label="Sound">${muted ? ico.mute : ico.sound}</button>` : ''}<button data-do="talemenu" aria-label="More">${ico.dots}</button><button data-do="taleclose" aria-label="Close">${ico.x}</button>`;
+      tale.node.querySelector('.by').innerHTML = `<button class="who" data-do="taleuser">${ava(who)}<b>${esc((r && r.title) || who.name)}</b></button><small>${s ? ago(s.at) : ''}</small><span class="sp"></span>${s && s.video ? `<button data-do="talevol" aria-label="Sound">${speaker()}</button>` : ''}<button data-do="talemenu" aria-label="More">${ico.dots}</button><button data-do="taleclose" aria-label="Close">${ico.x}</button>`;
       {                                                      // where links, names and posts are in the picture
         const W = innerWidth, H = tale.node.clientHeight || innerHeight, k = s ? Math.min(W / s.w, H / s.h) : 0, w = s ? s.w * k : 0, h = s ? s.h * k : 0;
         tale.node.querySelector('.spots').innerHTML = s ? (s.spots || []).map(q => { const box = `style="left:${((W - w) / 2 + (q.x - q.w / 2) * w).toFixed(1)}px;top:${((H - h) / 2 + (q.y - q.h / 2) * h).toFixed(1)}px;width:${(q.w * w).toFixed(1)}px;height:${(q.h * h).toFixed(1)}px" aria-label="${esc(q.say)}"`; return q.link ? `<a href="${esc(q.link)}" target="_blank" rel="noopener" ${box}></a>` : `<button data-do="spot" data-kind="${q.user ? 'user' : q.open ? 'open' : 'tag'}" data-val="${esc(q.user || q.open || q.tag)}" ${box}></button>`; }).join('') : '';
@@ -2631,7 +2726,7 @@
       tale.video.onended = tale.video.ontimeupdate = tale.video.onerror = null;
       if (v) { v.poster = s.src; v.src = s.video; media.replaceChildren(v); }
       else { tale.video.pause(); media.innerHTML = `<img src="${esc(s.src)}" ${s.set ? `srcset="${esc(s.set)}" sizes="100vw"` : ''} alt="${esc(s.alt)}">`; }
-      if (v) { v.muted = muted; const p = v.play(); if (p) p.catch(() => {}); v.onended = () => step(1); v.ontimeupdate = () => bar(v.currentTime / (v.duration || 1)); v.onerror = () => step(1); }
+      if (v) { v.muted = silent(); const p = v.play(); if (p) p.catch(e => { if (e.name === 'NotAllowedError' && !v.muted && v.isConnected) { v.muted = true; v.play().catch(() => {}); } }); v.onended = () => step(1); v.ontimeupdate = () => bar(v.currentTime / (v.duration || 1)); v.onerror = () => step(1); }
       else { tale.left = 5000; run(); }
       for (const n of [r.items[tale.i + 1], r.items[tale.i + 2]]) if (n && n.src) { const im = new Image(); if (n.set) { im.sizes = '100vw'; im.srcset = n.set; } else im.src = n.src; }
     }
@@ -2898,7 +2993,7 @@
       if (d.open) { delete keepY['post' + d.open]; const g = db.grids.get(gridKey(tabNow())); engine.open(h => h.includes(`/${d.open}/`), `/p/${d.open}/`, g ? g.codes.indexOf(d.open) / g.codes.length : 0); return; }
       if (d.thread) { if (engine.entering) return; work(1); await engine.thread(db.threads.get(d.thread)); work(-1); return; }
       if (d.note) { openNote(db.notes[d.note]); return; }
-      if (d.list) { const p = `/${profileName()}/${d.list}/`; engine.open(h => h === p, p); return; }
+      if (d.list) { const p = `/${profileName()}/${d.list}`; engine.open(h => h.replace(/\/$/, '') === p, /mutual/.test(p) ? p : p + '/'); return; }
       if (d.high) { openTale('highlight:' + d.high); engine.open(h => h.includes('/stories/highlights/' + d.high), `/stories/highlights/${d.high}/`); return; }
       if (d.tag) { const p = `/explore/tags/${d.tag}/`; engine.open(h => h.startsWith(p), p); return; }
       const inChat = d.at && chatNow() && chatNow().list.find(x => x.id === d.at);
@@ -2979,8 +3074,8 @@
         case 'save': act.save(code); break;
         case 'talk': opening = Date.now() + 8000; paintComments(code); work(1); if (!engine.clip) await drawn(); await openTalk(code); work(-1); break;
         case 'share': sendTo(code); break;
-        case 'vol': sound(muted); break;
-        case 'talevol': muted = !muted; { const v = tale.node && tale.node.querySelector('video'); if (v) v.muted = muted; t.innerHTML = muted ? ico.mute : ico.sound; } break;
+        case 'vol': flipSound(); break;
+        case 'talevol': { const v = tale.node && tale.node.querySelector('video'), ran = v && !v.paused; flipSound(); if (v) taleSound(v, ran); break; }
         case 'taleclose': closeTale(); break;
         case 'taleuser': taleUser(); break;
         case 'grow': t.classList.remove('cut'); break;
@@ -3003,8 +3098,9 @@
     function closeSheet(stepped) {
       if (!sheet) return;
       sheet = ''; clearTimeout(tale.timer); tale.video.pause(); tale.node = null;
-      if (el.over.querySelector('.look')) { shift.at = Date.now(); reel.back(); dark(false); if (!stepped) steps.drop(); }
+      if (el.over.querySelector('.look')) { shift.at = Date.now(); shift.cover(); reel.back(); dark(false); if (!stepped) steps.drop(); }
       el.over.innerHTML = '';
+      reel.soon();                                           // the video underneath goes on, nothing else may happen to wake it
     }
     // Until the screen has been drawn once: the comments start to slide in before Instagram is busy building its own
     const drawn = () => new Promise(ok => { requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 80); });
@@ -3076,7 +3172,7 @@
       if (v === 'thread' && r.view === 'thread' && !switched) paintThread(r.key);
       if (switched) {
         const old = shown;
-        if (/^(inbox|thread)$/.test(v) || /^(inbox|thread)$/.test(view)) { shift.at = Date.now(); shift.fresh = (v === 'thread' ? view !== 'post' : v === 'post') ? shift.at : 0; }
+        if (/^(inbox|thread)$/.test(v) || /^(inbox|thread)$/.test(view)) { shift.at = Date.now(); shift.fresh = (v === 'thread' ? view !== 'post' : v === 'post') ? shift.at : 0; shift.cover(); }
         view = v; if (r.view === v || v === 'classic') shown = id;
         if ((old || v !== 'home') && v !== 'thread') win.to(0, v === 'classic' ? 0 : keepY[shown] || 0);
         if (v !== 'classic' && !win.long) scrollNow(0, 1);
@@ -3087,6 +3183,7 @@
       }
 
       if (switched) { el.bar.classList.remove('low'); }
+      reckon();
       reel.soon();
       // tab bar
       const p = location.pathname;
@@ -3102,7 +3199,30 @@
       if (myName.pic && !me.querySelector('img')) me.innerHTML = `<img class="ava" src="${esc(myName.pic)}" alt="">`;
     }
 
-    // Hides the old button bar, whatever page it is on, and copies the number of unread messages
+    // The number of unread chats. Instagram's own stands in its button bar, but on its phone page that bar is missing in the messages. There we
+    // count on from the last one we saw: a chat that has been read takes one off, one with news since then adds one.
+    const news = { n: 0, old: null, at: 0, was: new Map(), back: 0 };
+    function reckon() {
+      const link = engine.find() && !/^\/direct\//.test(location.pathname) && engine.link(h => h.startsWith('/direct/inbox')), own = link ? Number((link.textContent.match(/\d+/) || [0])[0]) : -1;
+      const all = [...db.threads.values()].filter(t => t.list.length), here = new Set(inbox());
+      if (!link) news.back = 0; else if (!news.back) news.back = Date.now();
+      // Just back from the messages its bar may still show the number from before: then ours is newer
+      const sure = link && (own !== news.old || Date.now() - news.back > 5000);
+      if (sure) { news.n = news.old = own; news.at = Date.now(); news.was = new Map(all.map(t => [t.key, unread(t)])); }
+      else for (const t of all) {
+        const now = unread(t), was = news.was.get(t.key);
+        if (was && !now) news.n--;
+        else if (!was && now && here.has(t) && !t.mute && t.at > news.at) news.n++;
+        news.was.set(t.key, now);
+      }
+      const open = inbox().filter(t => !t.mute && unread(t)), chats = sure ? own : Math.max(0, news.n, open.length);      // never less than the list shows
+      // Instagram counts chats. Here every new message counts, so four reels in one chat are 4
+      const each = open.slice(0, chats).map(fresh), n = chats ? chats + each.reduce((a, x) => a + x.n - 1, 0) + (each.some(x => x.more) ? '+' : '') : '';
+      const b = el.bar.querySelector('[data-do="chat"]'), had = b.querySelector('em');
+      if (n && !had) b.insertAdjacentHTML('beforeend', `<em>${n}</em>`); else if (had) { if (!n) had.remove(); else if (had.textContent !== String(n)) had.textContent = n; }
+    }
+
+    // Hides the old button bar, whatever page it is on
     function tidy() {
       document.querySelectorAll('meta[name="apple-itunes-app"]').forEach(m => m.remove());
       for (const b of engine.find() ? engine.root.querySelectorAll('button') : []) {
@@ -3112,6 +3232,7 @@
         x.dataset.nxGone = '1';
       }
       const reels = engine.find() && engine.link(h => h === '/reels/');
+      reckon();
       if (!reels) return;
       let box = reels;
       while (box && box !== document.body && getComputedStyle(box).position !== 'fixed') box = box.parentElement;
@@ -3122,9 +3243,6 @@
         const dot = at.querySelector('.dot');
         if (red && !dot) at.insertAdjacentHTML('beforeend', '<i class="dot"></i>'); else if (!red && dot) dot.remove();
       }
-      const chat = engine.link(h => h.startsWith('/direct/inbox')), n = chat && (chat.textContent.match(/\d+/) || [])[0];
-      const b = el.bar.querySelector('[data-do="chat"]'), had = b.querySelector('em');
-      if (n && !had) b.insertAdjacentHTML('beforeend', `<em>${n}</em>`); else if (had) { if (n) had.textContent = n; else had.remove(); }
     }
 
     // ---- loading ahead ----
@@ -3449,6 +3567,89 @@
         slide(g.parts, 0, 0, true);
         setTimeout(() => { if (!grip) for (const q of g.parts) q.style.transition = q.style.transform = ''; }, 260);
       }
+      // Swiping back. Safari's own swipe only starts at the very edge of the screen and no page can widen that, so this one starts anywhere. Not on
+      // Home, and not where a finger moves something sideways itself: pictures further along in a row, a video's line. At the left edge (44 points) it
+      // always counts. Safari's own still works too: as soon as it takes the finger, it cancels ours.
+      const ENOUGH = 60;                                     // points the finger has to go, less when it is quick
+      let side = null, sided = false;
+      const layer = () => el.over.firstElementChild, plain = () => !layer() || !!el.over.querySelector('.look, .sheet');
+      const canBack = () => engine.on && !engine.lent && !tale.node && !!view && view !== 'classic' && plain() && (view !== 'home' || !!layer()) && !leaving() && history.length > 1;
+      const sideTo = (g, x, soft) => {
+        const way = soft ? 'transform .16s ease-out, opacity .16s, translate .16s ease-out' : 'none';
+        if (g.box) { g.box.classList.add('aside'); g.box.style.transition = way; g.box.style.transform = `translateX(${x}px)`; }
+        if (g.field) { g.field.style.transition = way; g.field.style.setProperty('--nx-side', x + 'px'); }
+        const shown = soft ? 0 : Math.min(1, x / 50);
+        el.hint.style.transition = way; el.hint.style.opacity = shown; el.hint.style.transform = `translateX(${Math.min(x, 70) - 54}px)`;
+        el.hint.classList.toggle('full', !soft && x > ENOUGH);
+      };
+      const sideOff = g => {
+        if (g.box) { g.box.classList.remove('aside'); g.box.style.transition = g.box.style.transform = ''; }
+        if (g.field) { g.field.style.transition = ''; g.field.style.removeProperty('--nx-side'); }
+        el.hint.style.transition = el.hint.style.transform = el.hint.style.opacity = '';
+        if (side === g) side = null;
+      };
+      const sideBack = g => { sideTo(g, 0, true); setTimeout(() => { sideOff(g); if (g.film && g.box.isConnected) dark(true); }, 170); };
+      const sideStart = e => {
+        if (!e.isTrusted || (side && side.done)) return;
+        if (side && side.on) { side.done = true; sideBack(side); return; }      // a second finger
+        side = null;
+        const path = e.composedPath(), v = window.visualViewport, t = e.touches[0];
+        if (e.touches.length !== 1 || !path.includes(host) || !canBack() || (v && v.scale > 1.05)) return;
+        const parts = path.slice(0, path.indexOf(host)).filter(q => q.nodeType === 1);
+        if (parts.some(q => q.classList.contains('line')) || (field() && /^(INPUT|TEXTAREA)$/.test(parts[0].nodeName))) return;
+        const row = parts.find(q => q.scrollWidth > q.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(q).overflowX));
+        if (row && row.scrollLeft > 1 && t.clientX > 44) return;
+        side = { x: t.clientX, y: t.clientY, need: row ? 1 : 8, over: layer(), on: false, far: 0, way: [] };
+      };
+      const sideMove = e => {
+        const g = side;
+        if (!g || g.done || !e.isTrusted || e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - g.x, dy = e.touches[0].clientY - g.y;
+        if (!g.on) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) < g.need) return;
+          if (dx < Math.abs(dy) * 1.2 || !e.cancelable || (grip && grip.on) || (tug && tug.on) || layer() !== g.over) { side = null; return; }
+          g.on = true; grip = own = null; if (tug && !tug.done) tug = null;
+          g.film = !!el.over.querySelector('.look');
+          g.box = g.film ? g.over : g.over ? null : el[view];             // a sheet stays where it is and leaves downwards, as always
+          g.field = !g.over && view === 'thread' ? engine.field : null;
+          if (g.film) dark(false);
+        }
+        if (e.cancelable) e.preventDefault();
+        const x = g.far = Math.max(0, dx);
+        g.way.push([e.timeStamp, x]); while (g.way.length > 2 && e.timeStamp - g.way[0][0] > 90) g.way.shift();
+        sideTo(g, x);
+      };
+      const sideEnd = e => {
+        const g = side;
+        if (!g || g.done || !e.isTrusted) return;
+        if (!g.on) { side = null; return; }
+        g.done = true;
+        const a = g.way[0], z = g.way.at(-1), speed = z[0] > a[0] && e.timeStamp - z[0] < 80 ? (z[1] - a[1]) / (z[0] - a[0]) : 0;   // points per millisecond
+        if (e.type !== 'touchend' || speed < -.2 || !(g.far > ENOUGH || (g.far > 20 && speed > .25))) { sideBack(g); return; }
+        if (writing()) document.activeElement.blur();
+        if (g.over && !g.film) { sideTo(g, 0, true); sideOff(g); const shade = el.over.querySelector('.shade'); if (shade) shade.click(); return; }
+        sideTo(g, innerWidth, true);
+        setTimeout(() => {
+          const from = location.href, many = steps.list.length, end = Date.now() + 2500;
+          goBack(1, true);
+          const wait = () => {
+            if (location.href !== from || steps.list.length !== many) { looked(); sideOff(g); }       // the screen before is drawn first
+            else if (Date.now() < end) setTimeout(wait, 16);
+            else sideBack(g);                                // there was nothing to go back to
+          };
+          wait();
+        }, 150);
+      };
+      addEventListener('touchstart', sideStart, { capture: true, passive: true });
+      for (const n of ['touchend', 'touchcancel']) addEventListener(n, sideEnd, { capture: true, passive: true });
+      // Left for another page while it was moved aside: Safari can bring this one back from its memory just like that
+      for (const n of ['pagehide', 'pageshow']) addEventListener(n, () => { if (side && side.done) sideOff(side); });
+      const armSide = () => {                                  // Home without anything on top scrolls without ever waiting for it
+        const want = canBack();
+        if (want === sided) return;
+        sided = want;
+        if (want) addEventListener('touchmove', sideMove, { capture: true, passive: false }); else removeEventListener('touchmove', sideMove, { capture: true });
+      };
       const arm = () => {                                      // only near the top, so that scrolling elsewhere never has to wait for it
         const want = win.y() < 120;
         if (want === armed) return;
@@ -3459,7 +3660,7 @@
       if (window.visualViewport) for (const n of ['resize', 'scroll']) visualViewport.addEventListener(n, lift);
       setInterval(() => {
         const y = pageY();
-        lift(); arm(); guard();
+        lift(); arm(); armSide(); guard();
         if (!engine.on) { still = tried = calm = 0; if (win.rolling) win.land(); return; }
         if (win.rolling) {
           if (fingers || y !== was || Date.now() - rest < 200) { was = y; still = 0; } else if (++still > 1) { still = 0; win.land(); settle(); }
@@ -3516,10 +3717,19 @@
           const box = view === 'people' ? db.lists.get(location.pathname) : null, size = () => box ? box.list.length : db.threads.size, had = size();
           if (box ? box.more : db.threads.size > 9 && had !== inbox.tried) { if (!box) inbox.tried = had; engine.pull(() => size() > had || (box && !box.more), false, box); }
         } } }, 250);
-      // Safety net: if nothing arrives, show the old page instead of an empty screen
+      // Safety net for a Home without posts. A page that was loaded in a chat has none with it: the old page asks for them once Home opens, and only
+      // once. If that fails, the page is loaded anew, which brings them along. If there are none even then, the old page is shown (perhaps you are signed out)
+      let bare = 0, gave = false;
+      setInterval(() => {
+        const none = isHome() && !kindNow() && !db.feed.length;
+        if (gave && !(none && forced)) { gave = false; if (forced === '/') { forced = ''; paint(); } }      // they came after all, or you went back to the new view
+        if (!none || gave || forced || first.want || document.hidden || !navigator.onLine) { bare = 0; return; }
+        if (!bare) bare = Date.now();
+        const long = Date.now() - bare;
+        if (born !== '/') { if (long > 7000 && !engine.find().querySelector('input[type="password"]')) { bare = 0; loadPage('/'); } }
+        else if (long > 14000 && !db.ended) { gave = true; forced = '/'; paint(); toast("New view couldn't load the feed, showing the old page"); }
+      }, 500);
       await sleep(3000); readEmbedded();
-      await sleep(11000);
-      if (isHome() && !kindNow() && !db.feed.length && !db.ended) { forced = '/'; paint(); toast("New view couldn't load the feed, showing the old page"); }
     }
     boot();
     window.__nxTest = { db, engine, act, paint, route };
@@ -3533,7 +3743,7 @@
   addEventListener('load', () => setTimeout(() => { early.disconnect(); if (document.head) early.observe(document.head, { childList: true }); }, 1000));
 
   // Instagram only runs scripts that carry its page's own key, so the interface is added with that key
-  const VERSION = '0.7.22';
+  const VERSION = '0.7.35';
   let tries = 0;
   function putInside() {
     if (document.documentElement && document.documentElement.dataset.nx) return true;

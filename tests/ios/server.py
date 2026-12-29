@@ -14,6 +14,7 @@ TESTS = os.path.dirname(HERE)
 os.chdir(TESTS)
 sys.path.insert(0, TESTS)
 import mock4
+import mock6
 
 APP = os.path.join(TESTS, '..', 'no-more-reels.user.js')
 # Touches are written down so that a test can compare where a finger landed with where it was meant to
@@ -58,7 +59,7 @@ dumps = json.dumps
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
-    plain = False
+    plain = keep = False
 
     def reply(self, status, headers, body):
         span = re.fullmatch(r'bytes=(\d+)-(\d*)', self.headers.get('range', ''))
@@ -68,7 +69,7 @@ class Handler(BaseHTTPRequestHandler):
             headers = {**headers, 'content-range': f'bytes {a}-{z}/{len(body)}'}
             status, body = 206, body[a:z + 1]
         self.send_response(status)
-        for k, v in {'accept-ranges': 'bytes', 'cache-control': 'no-store', 'access-control-allow-origin': '*', **headers, 'content-length': str(len(body))}.items():
+        for k, v in {'accept-ranges': 'bytes', 'cache-control': 'no-cache' if self.keep else 'no-store', 'access-control-allow-origin': '*', **headers, 'content-length': str(len(body))}.items():
             self.send_header(k, v)
         self.end_headers()
         if self.command != 'HEAD':
@@ -80,20 +81,27 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ('/.well-known/apple-app-site-association', '/apple-app-site-association'):
             print('asked for the list of app addresses:', self.headers.get('user-agent'), flush=True)
             return self.reply(200, {'content-type': 'application/json'}, json.dumps(LINKS).encode())
+        if self.path == '/__keep':  # from now on Safari may keep a page it leaves and bring it back as it was
+            Handler.keep = True
+            return self.reply(200, {'content-type': 'text/html'}, BLANK.encode())
         if self.path.startswith('/__banner'):
             return self.reply(200, {'content-type': 'text/html'}, BANNER.encode())
         if self.path == '/__app.js':
             with open(APP, 'rb') as f:
                 return self.reply(200, {'content-type': 'text/javascript; charset=utf-8'}, f.read())
         route = Route(f"https://{self.headers.get('host', 'www.instagram.com')}{self.path}")
-        mock4.handler(route)
+        mock6.handler(route)
         status, headers, body = route.answer
         if headers.get('content-type', '').startswith('text/html'):
             add = f'<script nonce="abc">{WATCH}</script>' + ('' if self.plain else '<script nonce="abc" src="/__app.js"></script>')
             body = body.replace(b'<head>', b'<head>' + add.encode(), 1)
         self.reply(status, headers, body)
 
-    do_HEAD = do_POST = do_GET
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get('content-length') or 0))  # left unread, it would be taken for the next request on this connection
+        self.do_GET()
+
+    do_HEAD = do_GET
 
     def log_message(self, *a):
         pass
