@@ -36,7 +36,7 @@
     const TRAY = 'xdt_api__v1__feed__reels_tray';
     const REELS = 'xdt_api__v1__feed__reels_media__connection';
     const GRID = 'xdt_api__v1__feed__user_timeline_graphql_connection';
-    const MARK = /feed__timeline__connection|feed__reels_tray|feed__reels_media|user_timeline_graphql|comments_connection|"follower_count"|shortcode__web_info|topsearch_connection|recent_searches|clear_search_history|hide_search_entities|xdt_activity_inbox|slide_messages|SlideMessage|direct_item_seen|slide_delta|SlideUQPP|clips__|xma_media|likers_connection|friendship_statuses|saved_media|repost_grid_items|usertags__user_id|inbox_tray_items|create_media_note|delete_repost|share_sheet_rank|child_comments_connection|"highlights"|mutual_followers_count|profile_context_|edge_mutual_followed_by/;
+    const MARK = /feed__timeline__connection|threads_by_folder|feed__reels_tray|feed__reels_media|user_timeline_graphql|comments_connection|"follower_count"|shortcode__web_info|topsearch_connection|recent_searches|clear_search_history|hide_search_entities|xdt_activity_inbox|slide_messages|SlideMessage|direct_item_seen|slide_delta|SlideUQPP|clips__|xma_media|likers_connection|friendship_statuses|saved_media|repost_grid_items|usertags__user_id|inbox_tray_items|create_media_note|delete_repost|share_sheet_rank|child_comments_connection|"highlights"|mutual_followers_count|profile_context_|edge_mutual_followed_by/;
 
     // ==================================================================
     // 0. ADDRESS: no "Open in the Instagram app" popup
@@ -476,6 +476,7 @@
             if (k === 'comments_connection' && Array.isArray(v.edges)) onComments(x);
             if (k === 'child_comments_connection' && Array.isArray(v.edges)) onReplies(v);
             if (k === 'highlights' && Array.isArray(v.edges)) onHighlights(v);
+            if (k === 'threads_by_folder' && Array.isArray(v.edges)) db.gotInbox = true;      // only Instagram's answer says that there are no chats
             if (k === 'slide_messages' && Array.isArray(v.edges)) onThread(x);
             if (k === 'slide_delta_processor' && Array.isArray(v)) { v.forEach(d => d && onDelta(d)); continue; }
             if (k === 'replied_to_message') continue;      // only a quote, not a message of its own
@@ -2343,7 +2344,7 @@
         return `<button class="row" data-thread="${t.key}">${u.length > 1 ? `<span class="duo">${ava(u[0])}${ava(u[1])}</span>` : ava(u[0] || { pic: '' })}<span class="t"><b>${esc(t.title)}</b><small class="${n ? 'new' : ''}">${esc(l.text.replace(/\n/g, ' '))} · ${when(l.at)}</small></span>${!n ? '' : k.n > 1 ? `<u class="several">${k.n}${k.more ? '+' : ''}</u>` : '<u></u>'}</button>`;
       };
       const html = (!sought && db.bubbles.length ? `<div class="tray notes">${db.bubbles.map(n => `<button data-user="${esc(n.user.name)}"><i>${esc(n.text)}</i>${ava(n.user)}<span>${esc(n.user.name)}</span></button>`).join('')}</div>` : '')
-        + (all.length ? all.map(row).join('') : sought ? '' : db.gotInbox ? '<div class="note"><b>No messages yet</b></div>' : '<div class="spin"></div>')
+        + (all.length ? all.map(row).join('') : sought ? '' : db.gotInbox ? '<div class="note"><b>No messages yet</b></div>' : db.slowInbox ? '<div class="note"><b>Your messages haven\'t loaded</b>They show up here as soon as they arrive.<br><button class="pill" data-do="reload">Try again</button></div>' : '<div class="spin"></div>')
         + (sought ? (everyone ? '<div class="sec">Everyone</div>' + (db.found ? db.found.filter(u => !all.some(t => t.users.length === 1 && t.users[0].name === u.name)).map(u => line(u).replace('data-user', 'data-begin')).join('') || '<div class="note"><b>Nobody found</b></div>' : '<div class="spin"></div>')
           : `<button class="row" data-do="everyone"><span class="hash">${ico.search}</span><span class="t"><b>Search everyone</b><small>Find “${esc(sought)}” on Instagram and start a chat</small></span></button>`) : '') + '<div class="pad"></div>';
       if (el.inbox.dataset.html !== html) { el.inbox.dataset.html = html; el.inbox.querySelector('.all').innerHTML = html; }
@@ -3369,7 +3370,7 @@
       });
       el.q.addEventListener('input', onType);
       el.q.addEventListener('keydown', e => { if (e.key === 'Enter') el.q.blur(); });
-      let beat = 0;
+      let beat = 0, since = 0;
       const lost = { code: '', at: 0 };
       setInterval(() => { paintPins(); paintSorter(); }, 700);
       setInterval(() => { if (tale.node) { taleLine(); const t = typingTale(); if (t !== !!tale.typing) { tale.typing = t; hold(t); } } else if (engine.told) engine.storyLine(false); }, 160);
@@ -3379,7 +3380,7 @@
         if (r.view === 'thread') { if (beat++ % 3 === 0) readBubbles(r.key); seat(); paint(); } else if (!voice.paused) voice.pause();
         else if (r.view === 'comments') seat();
         if (r.view === 'post' && !db.media.has(r.code)) { if (lost.code !== r.code) { lost.code = r.code; lost.at = Date.now(); } else if (Date.now() - lost.at > 8000) { forced = location.pathname; paint(); toast('Showing the old page for this one'); } }
-        if (r.view === 'inbox' && !db.gotInbox && beat++ > 16) { db.gotInbox = true; paint(); }
+        if (r.view !== 'inbox' || db.gotInbox) since = 0; else if (!since) since = Date.now(); else if (!db.slowInbox && Date.now() - since > 8000) { db.slowInbox = true; paint(); }
       }, 400);
       document.addEventListener('submit', () => {            // your own comment appears right away
         const r = route(), t = engine.field && engine.field.querySelector('textarea'), box = r.view === 'comments' && db.comments.get(r.code);

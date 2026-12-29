@@ -6,7 +6,7 @@ Nothing here ever talks to the real Instagram.
 python3 server.py CERT KEY [--port 443] [--plain]
 --plain leaves the interface out, for when the Userscripts extension adds it instead.
 """
-import argparse, json, os, re, ssl, sys
+import argparse, json, os, re, ssl, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -76,6 +76,14 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def do_GET(self):
+        t = time.time()
+        try:
+            self.answer()
+        finally:
+            if time.time() - t > 1:
+                print(f'{time.strftime("%H:%M:%S")} took {time.time() - t:.1f} s: {self.path[:90]}', flush=True)
+
+    def answer(self):
         if self.path.split('?')[0] == '/__blank':
             return self.reply(200, {'content-type': 'text/html'}, BLANK.encode())
         if self.path in ('/.well-known/apple-app-site-association', '/apple-app-site-association'):
@@ -109,6 +117,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 128  # with the usual 5, Safari's many connections at once were turned away and came back seconds later
 
     def handle_error(self, request, client_address):
         if not isinstance(sys.exc_info()[1], (ConnectionError, ssl.SSLError)):

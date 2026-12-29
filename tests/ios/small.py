@@ -58,12 +58,12 @@ def top():
         p.shot('top-' + name); p.js(WATCH); p.js(FINGERS); p.record('top-' + name)
         for _ in range(7):
             y = p.js('return Math.round(scrollY)')
-            if y <= 1:
+            if y <= 2:                                          # it rests at 1, on a slow Mac at 2
                 break
             p.swipe(200, 300, 200, 640 if y > 400 else 420, ms); time.sleep(.3)   # a longer pull at the top would refresh
         s = now(2); p.cut()
         log = p.js('return __k'); y = [max(int(x.split()[3]), int(x.split()[4])) for x in log if ' touch' not in x]
-        at = next((i for i, v in enumerate(y) if v <= 1), -1)
+        at = next((i for i, v in enumerate(y) if v <= 2), -1)
         ok(name + ': the top is reached and nothing jumps', at >= 0 and max(y[at:]) <= 2, [s, max(y[at:])]); say(log)
 
 
@@ -81,7 +81,7 @@ def feed():
     s = now(); ok('starts large, the page is long', not s['small'] and s['long'], s)
     p.js(WATCH)
     p.record('first-swipe')
-    p.swipe(200, 650, 200, 350); s = now(1.6); ok('first swipe: small, the box takes over', s['small'] and not s['long'] and s['page'] == 1, s)
+    p.swipe(200, 650, 200, 350); p.wait("!r.getElementById('app').classList.contains('long')", 8); s = now(.5); ok('first swipe: small, the box takes over', s['small'] and not s['long'] and s['page'] == 1, s)
     p.shot('after-first-swipe')
     p.swipe(200, 650, 200, 350); s = now(); ok('down: stays small', s['small'], s)
     p.swipe(200, 300, 200, 600); s = now(); ok('up: stays small', s['small'], s)
