@@ -71,7 +71,9 @@ try:
     chat()
     p.js(f"{TILE}.scrollIntoView({{block:'center'}});return 1")
     time.sleep(1)
-    p.tap(TILE, 3)
+    p.tap(TILE, 1)
+    p.wait("__nxTest.route().view==='post'&&r.querySelector('#post .slide')", 20)  # a slow Mac needs a while
+    time.sleep(1)
     p.tap("r.querySelector('#post .slide')", 1.5)
     p.say('   full screen', p.js("return !!r.querySelector('.look')"))
     p.swipe(120, 400, 300, 404, 250)
